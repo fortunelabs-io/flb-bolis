@@ -142,6 +142,6 @@ The magic value carries `[proposal]` and no run replaces it. The magic holds `0x
 
 ## 6. What the operator settles before the session
 
-- The long-run guard of section 5.4 is a consequence of an accepted record, and the firmware does not implement it today. Fact 2 therefore measures a build without the guard, which is the build that the reported failure applies to.
+- The long-run guard of section 5.4 starts each pass on a new ESP-NOW session, so a sequence of shorter passes accumulates no count toward the reported failure. Fact 2 therefore needs the count inside one pass, which the next item states.
 - Fact 2 needs one pass above 78,000 frames `[borrowed]`. At the airtime that [thinkbook section 3](./fortunelabs_bolis_thinkbook.md#3-cost-and-loss-model) states for a frame, that pass runs far longer than a cell of the default plan, and the operator plans the session around that duration.
 - The geometry of the bench is declared, not measured, and the evidence file carries the declaration ([thinkbook section 4](./fortunelabs_bolis_thinkbook.md#4-variables-and-confounds)).
