@@ -120,9 +120,9 @@ Three accepted records bind the first bench run to replace a value. Each row bel
 
 [`2026-11-13-the-sending-loop-of-a-pass.md`](./adr/2026-11-13-the-sending-loop-of-a-pass.md) binds the first three rows. [`2026-11-13-the-receiving-loop-of-a-pass.md`](./adr/2026-11-13-the-receiving-loop-of-a-pass.md) binds the queue depth and the window. [`2026-11-12-serial-transport-reply-timeouts.md`](./adr/2026-11-12-serial-transport-reply-timeouts.md) binds the three timeouts.
 
-Five rows carry no fact. The four facts of one bench session observe three of the eight values, and the records bind all eight. A bench session that answers the four facts therefore leaves five values at `[proposal]`.
+Five rows carry no fact. The four facts observe three of the eight values, and the records bind all eight, so one bench session records more than the four facts ask of it.
 
-Four of those five rows need no separate run. The passes of section 3 produce the observation at no extra cost, and the operator records these counters in the same evidence file:
+Four of those five rows need no separate run. The passes of section 3 produce the observation at no extra cost, and the operator records these counters of every pass in the evidence file of the session:
 
 - `dropped_packets` from each `stats` reply bounds the queue depth. A pass with a count above zero states that the queue filled ([`docs/design.md` section 5.5](./design.md#55-the-receiver)).
 - `duplicates` from each unicast `stats` reply bounds the duplicate window, because a retry of a frame that already arrived is the event that the window catches ([thinkbook section 2](./fortunelabs_bolis_thinkbook.md#2-what-loss-means)).
