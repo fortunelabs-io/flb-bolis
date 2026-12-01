@@ -280,6 +280,17 @@ esp_err_t bol_radio_set_peers(const uint8_t *peer_mac, uint8_t channel)
     return ret;
 }
 
+esp_err_t bol_radio_restart_espnow(void)
+{
+    esp_err_t ret = esp_now_deinit();
+
+    if (ret == ESP_OK) {
+        ret = esp_now_init();
+    }
+
+    return ret;
+}
+
 esp_err_t bol_start(void)
 {
     static const char *const radio_tag = "bolis";

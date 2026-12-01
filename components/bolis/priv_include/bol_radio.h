@@ -118,6 +118,26 @@ esp_err_t bol_radio_apply_condition(uint8_t channel, int8_t power_set_value,
  */
 esp_err_t bol_radio_set_peers(const uint8_t *peer_mac, uint8_t channel);
 
+/**
+ * @brief Re-initializes ESP-NOW, which is the long-run guard of a pass.
+ *
+ * A public issue reports that ESP-NOW stops sending after about 78,000
+ * broadcast frames, so a sender starts each pass on a new ESP-NOW session
+ * (decision record 2026-12-01-the-long-run-guard-of-a-pass.md).
+ *
+ * The call drops the peer list and every registered callback, so the caller
+ * registers its callbacks again and adds its peers again.
+ *
+ * @note Call only from a task, and only between two passes. Do not call from
+ *       the ESP-NOW send callback or the receive callback.
+ * @warning A receiver that calls this function between its arm and its finish
+ *          stops receiving the frames of the pass that it armed for.
+ *
+ * @retval ESP_OK  ESP-NOW holds a new session with no peer and no callback.
+ * @retval Other   The code that the failing ESP-IDF call returned.
+ */
+esp_err_t bol_radio_restart_espnow(void);
+
 #ifdef __cplusplus
 }
 #endif

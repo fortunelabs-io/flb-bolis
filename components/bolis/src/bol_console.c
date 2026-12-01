@@ -840,6 +840,37 @@ static esp_err_t bol_handle_cell(const char *object, size_t length_bytes, uint32
 }
 
 /**
+ * @brief Runs the long-run guard of one pass on a sender.
+ *
+ * Re-initializes ESP-NOW, registers the send callback again, and adds the
+ * peers again at the channel of the cell. A pass therefore starts on a session
+ * that carries the frames of that pass alone (decision record
+ * 2026-12-01-the-long-run-guard-of-a-pass.md).
+ */
+static esp_err_t bol_guard_pass(void)
+{
+    esp_err_t ret = ESP_OK;
+
+    if (!s_node.has_peer) {
+        // The node module rejects a sender without a peer, so the protocol
+        // reaches no state where a sender holds none. The check leaves the
+        // radio untouched if it ever does.
+        ret = ESP_ERR_INVALID_STATE;
+    }
+    if (ret == ESP_OK) {
+        ret = bol_radio_restart_espnow();
+    }
+    if (ret == ESP_OK) {
+        ret = esp_now_register_send_cb(bol_console_on_send);
+    }
+    if (ret == ESP_OK) {
+        ret = bol_radio_set_peers(s_node.peer_mac, (uint8_t)s_node.condition.channel);
+    }
+
+    return ret;
+}
+
+/**
  * @brief Answers the go command, which runs one pass.
  *
  * The pass runs on this task, so the module that writes a control line is the
@@ -885,6 +916,12 @@ static esp_err_t bol_handle_go(const char *object, size_t length_bytes, uint32_t
     }
     if ((ret == ESP_OK) && (pass == BOL_PASS_UNICAST) && !s_node.has_peer) {
         ret = ESP_ERR_INVALID_STATE;
+    }
+    if (ret == ESP_OK) {
+        // The guard runs after every check of this command and before the first
+        // frame, so a failed check leaves the session of the previous pass in
+        // place and a failed guard runs no pass.
+        ret = bol_guard_pass();
     }
     if (ret == ESP_OK) {
         const bol_sender_port_t port = {
