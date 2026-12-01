@@ -4,8 +4,6 @@ The bench spike answers the facts that [specification section 13](./fortunelabs_
 
 ## How to read this file
 
-This file settles nothing new. Every statement here comes from a source, and the link beside it names that source.
-
 **Labels.** No Bolis run has produced a measurement, so no number in this file carries `[measured]`. A value carries `[proposal]` when the record that fixed it marked it so. A value carries `[borrowed]` with its source key when it comes from outside Fortune Labs. A value that one line computes from another carries `[derived]`. A value with no label is a settled choice that a record fixed, in the convention that [`docs/design.md`](./design.md) states.
 
 **Scope.** This file states a procedure, not a design choice. A result of the spike that replaces a value belongs to a new decision record, because every record that fixed one of those values carries `Accepted` and an accepted record is never edited ([`docs/record-lifecycle.md`](./record-lifecycle.md), [`docs/adr/README.md`](./adr/README.md)).
