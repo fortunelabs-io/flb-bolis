@@ -41,7 +41,9 @@ A record that replaces one of the eight `[proposal]` values names the chip and t
 
 A number measured on the ESP32-S3 holds for the ESP32-S3. It holds for another supported chip when a run on that chip states it, or when a record states why the value cannot depend on the chip and gives that reason.
 
-The control line of the session runs over a USB-UART bridge at 115200 baud, so the command-to-reply time stays comparable to the derivation that the serial transport record states. A session that runs the control line over the native USB port replaces neither the short reply timeout nor the `go` liveness timeout, and it states that choice in the evidence file.
+The control line of the session runs over a USB-UART bridge at 115200 baud, so the command-to-reply time stays comparable to the derivation that the serial transport record states. A session that runs the control line over the native USB port does not replace the short reply timeout, and it states that choice in the evidence file.
+
+A session over the native USB port still replaces the `go` liveness timeout. That timeout follows the progress reply interval by derivation, the sender holds that interval on a timer, and about 89 milliseconds of line time `[derived]` stays small against the 1000 millisecond interval `[proposal]` that the sender holds.
 
 ## Consequences
 
