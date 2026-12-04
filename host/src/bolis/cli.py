@@ -27,6 +27,7 @@ from typing import Any, cast
 
 from bolis import BolisError, __version__
 from bolis.protocol import Hello, parse_hello, require_same_firmware
+from bolis.record import RUN_ID_MAX
 from bolis.sweep import (
     CHANNEL_MAX,
     CHANNEL_MIN,
@@ -114,6 +115,9 @@ class RunArgs:
             into.
         declared_text: The five entries of the declared section, by key. Bolis
             checks none of them.
+        run_id: The run ID that the user stated, or None to draw one.
+        pair_run_id: The run ID of the other run of the verification pair, or
+            None when this run belongs to no pair.
     """
 
     sender_port: str
@@ -125,6 +129,8 @@ class RunArgs:
     print_plan: bool
     out: Path
     declared_text: Mapping[str, str]
+    run_id: int | None
+    pair_run_id: int | None
 
 
 def validate_channel(value: int) -> int:
@@ -146,6 +152,49 @@ def validate_channel(value: int) -> int:
             f"{CHANNEL_MIN} to {CHANNEL_MAX}."
         )
     return value
+
+
+def validate_run_id_option(value: int, option: str) -> int:
+    """Checks that a stated run ID falls inside the range a run ID holds.
+
+    Args:
+        value: The value that the user typed.
+        option: The option that carried it, such as --run-id, for the message.
+
+    Returns:
+        The same value, unchanged.
+
+    Raises:
+        BolisValidationError: The value sits outside 0 to RUN_ID_MAX.
+    """
+    if not 0 <= value <= RUN_ID_MAX:
+        raise BolisValidationError(
+            f"{option} is {value}. A run ID holds 0 to {RUN_ID_MAX}, which is "
+            f"an unsigned integer of 32 bits."
+        )
+    return value
+
+
+def validate_pair_differs(run_id: int, pair_run_id: int | None) -> None:
+    """Checks that a run does not name itself as the other run of its pair.
+
+    A verification pair holds two runs, so a record that links to its own run
+    states no pair (record
+    docs/adr/2026-12-04-the-stated-run-id-and-the-pair-link.md).
+
+    Args:
+        run_id: The run ID of this run, stated or drawn.
+        pair_run_id: The run ID that --pair stated, or None.
+
+    Raises:
+        BolisValidationError: The pair ID equals the run ID of this run.
+    """
+    if pair_run_id is not None and pair_run_id == run_id:
+        raise BolisValidationError(
+            f"--pair is {pair_run_id}, which is the run ID of this run. A "
+            f"verification pair holds two runs, so state the run ID of the "
+            f"other run."
+        )
 
 
 def validate_power_set_value(value: int) -> int:
@@ -340,6 +389,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print the resolved cell plan and exit without touching a node.",
     )
     run_parser.add_argument(
+        "--run-id",
+        dest="run_id",
+        type=int,
+        default=None,
+        help=(
+            f"The run ID of this run, 0 to {RUN_ID_MAX}. The host draws one "
+            "when you state none, and it refuses a value that a record of the "
+            "output directory already names."
+        ),
+    )
+    run_parser.add_argument(
+        "--pair",
+        dest="pair_run_id",
+        type=int,
+        default=None,
+        help=(
+            "The run ID of the other run of the verification pair. The two "
+            "runs of a pair state crossed values, so both IDs are chosen "
+            "before the first run starts."
+        ),
+    )
+    run_parser.add_argument(
         "--out",
         default=None,
         help=(
@@ -377,6 +448,12 @@ def _parse_run_args(parsed: argparse.Namespace) -> RunArgs:
         cast("int | None", parsed.payload_bytes),
     )
     out = cast("str | None", parsed.out)
+    run_id = cast("int | None", parsed.run_id)
+    pair_run_id = cast("int | None", parsed.pair_run_id)
+    if run_id is not None:
+        validate_run_id_option(run_id, "--run-id")
+    if pair_run_id is not None:
+        validate_run_id_option(pair_run_id, "--pair")
     return RunArgs(
         sender_port=sender_port,
         receiver_port=receiver_port,
@@ -389,6 +466,8 @@ def _parse_run_args(parsed: argparse.Namespace) -> RunArgs:
         # --out (decision 2026-11-12-run-record-format.md).
         out=Path.cwd() if out is None else Path(out),
         declared_text={key: cast(str, getattr(parsed, key)) for key in DECLARED_KEYS},
+        run_id=run_id,
+        pair_run_id=pair_run_id,
     )
 
 
@@ -613,8 +692,8 @@ def _run_run(parsed: argparse.Namespace) -> int:
         build_setup,
     )
     from bolis.record import (  # noqa: PLC0415
-        draw_run_id,
         prepare_directory,
+        resolve_run_id,
         write_record,
     )
     from bolis.report import write_report  # noqa: PLC0415
@@ -623,7 +702,11 @@ def _run_run(parsed: argparse.Namespace) -> int:
     # directory is checked before the first cell
     # (decision 2026-11-12-run-record-format.md).
     prepare_directory(args.out)
-    run_id = draw_run_id(args.out)
+    run_id = resolve_run_id(args.out, args.run_id)
+    # The check covers a stated ID and a drawn one, because a run is not the
+    # other run of its own pair whichever way its ID arrived. It runs before
+    # the first port opens, so a typed pair costs no bench time.
+    validate_pair_differs(run_id, args.pair_run_id)
 
     sender_port = transport.open_serial_port(args.sender_port)
     try:
@@ -663,6 +746,7 @@ def _run_run(parsed: argparse.Namespace) -> int:
             plan_name=args.plan,
             seed=plan.seed,
             stopped_reason=stopped_reason,
+            pair_run_id=args.pair_run_id,
         ),
         "firmware": build_firmware(sender),
         "nodes": build_nodes(sender, receiver),

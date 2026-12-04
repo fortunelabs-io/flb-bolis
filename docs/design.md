@@ -68,6 +68,8 @@ A user who needs a specific ESP-IDF version or sdkconfig replaces step 3 with a 
 
 `--out` names the directory that the host writes into, and the working directory applies when the user gives no `--out` ([`2026-11-12-run-record-format.md`](./adr/2026-11-12-run-record-format.md)).
 
+`--run-id` states the run ID of the run, and `--pair` states the run ID of the other run of a verification pair. Each one takes an unsigned integer of 32 bits. A run that states no `--run-id` draws one, and a run that states no `--pair` writes `null` into `verification_pair_run_id`. The host refuses a stated run ID that a record of the output directory already names, a value outside 0 to 4294967295 in either option, and a `--pair` equal to the run ID of the same run ([`2026-12-04-the-stated-run-id-and-the-pair-link.md`](./adr/2026-12-04-the-stated-run-id-and-the-pair-link.md)).
+
 ## 5. The firmware
 
 ### 5.1 Radio ownership and the start contract
@@ -322,6 +324,8 @@ A result counts as reproduced when a verification pair of two runs passes. Both 
 A pass shows that the declared geometry is enough to rebuild the result on the same bench. It does not show that the result holds on other hardware or at another site. A failed pair is published as a log entry in the same form as any other entry ([`2026-10-01-reproducibility-verification.md`](./adr/2026-10-01-reproducibility-verification.md)).
 
 The `run` section of each record links to the other run of the pair ([thinkbook section 9](./fortunelabs_bolis_thinkbook.md#9-run-record-and-origin-labels)).
+
+The user states both links with `--run-id` and `--pair` of section 4. The two runs of a pair state crossed values, so both run IDs are chosen before the first run starts, and each record carries the link when the host writes it rather than through a later edit. The host does not check that a pair ID names a record it can read, because the second run of a pair starts on a later calendar day and its record can sit in another directory ([`2026-12-04-the-stated-run-id-and-the-pair-link.md`](./adr/2026-12-04-the-stated-run-id-and-the-pair-link.md)).
 
 A report states that the run belongs to a pair, and it states no verdict on the pair. Section 8 holds that statement ([`2026-11-18-the-verification-pair-in-a-report.md`](./adr/2026-11-18-the-verification-pair-in-a-report.md)).
 
