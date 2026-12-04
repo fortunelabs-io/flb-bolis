@@ -333,6 +333,24 @@ def test_every_pass_states_its_message_loss() -> None:
     assert entry["message_loss"]["ratio"]["value"] == expected
 
 
+def test_a_cell_that_lost_no_message_states_no_message_loss() -> None:
+    """A pass whose every message completed reads a message loss of 0."""
+    sender, receiver = pair(
+        receiver_extra={
+            "stats": receiver_stats(
+                packets_received=PACKETS_SENT,
+                messages_complete=MESSAGES_SENT,
+                messages_incomplete=0,
+            )
+        }
+    )
+
+    entry = orchestrator(sender, receiver).run_cell(0, CONDITION, BROADCAST)[0]
+
+    assert entry["message_loss"]["ratio"]["value"] == 0
+    assert entry["message_loss"]["ratio"]["label"] == "derived"
+
+
 def test_the_frame_count_comes_from_the_reply_that_ended_the_pass() -> None:
     """The sender states the frames it sent when the pass ends."""
     sender, receiver = pair(

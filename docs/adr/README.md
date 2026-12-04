@@ -71,5 +71,6 @@ A later record can amend an accepted record by adding to it, which leaves the am
 | 2026-12-01 | [The long-run guard of a pass](./2026-12-01-the-long-run-guard-of-a-pass.md) | Accepted |
 | 2026-12-04 | [The bench values of the first session](./2026-12-04-the-bench-values-of-the-first-session.md) | Accepted |
 | 2026-12-04 | [The chip of the first bench run](./2026-12-04-the-chip-of-the-first-bench-run.md) | Accepted |
+| 2026-12-04 | [The fragment index of a received packet](./2026-12-04-the-fragment-index-of-a-received-packet.md) | Accepted |
 | 2026-12-04 | [The long-run guard after the first session](./2026-12-04-the-long-run-guard-after-the-first-session.md) | Accepted |
 | 2026-12-04 | [The stated run ID and the pair link](./2026-12-04-the-stated-run-id-and-the-pair-link.md) | Proposed |
