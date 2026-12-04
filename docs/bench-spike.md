@@ -136,7 +136,6 @@ The magic value carries `[proposal]` and no run replaces it. The magic holds `0x
 - The verification pair, which is the fifth fact. Its second run starts on a later calendar day ([`2026-10-01-reproducibility-verification.md`](./adr/2026-10-01-reproducibility-verification.md)).
 - The settle time between the last `go` reply and a `stats` command. It sits with the orchestrator and with no record ([`docs/design.md` section 13](./design.md#13-what-this-file-does-not-state)).
 - The magic value of the frame header, as section 4 states.
-- How a report states the verification pair. [`2026-11-18-the-verification-pair-in-a-report.md`](./adr/2026-11-18-the-verification-pair-in-a-report.md) carries `Status: Proposed`, so no statement of it governs ([`docs/record-lifecycle.md`](./record-lifecycle.md)).
 
 ## 6. What the operator settles before the session
 
