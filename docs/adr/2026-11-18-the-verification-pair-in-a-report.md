@@ -1,7 +1,7 @@
 # The verification pair in a report
 
 Date: 2026-11-18
-Status: Proposed
+Status: Accepted
 
 ## Context
 
