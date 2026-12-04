@@ -23,6 +23,7 @@
 #include "bolis.h"
 
 #include "bol_console.h"
+#include "bol_country.h"
 #include "bol_radio.h"
 
 /** @brief The address that a broadcast pass sends to. */
@@ -188,40 +189,9 @@ esp_err_t bol_radio_country_code(char *out_text, size_t out_capacity_bytes)
     }
 
     if (ret == ESP_OK) {
-        // The clear above holds a terminator inside the buffer, and the scan
-        // stops at its end, so no read leaves the object. strnlen belongs to
-        // POSIX rather than to C17, which MISRA Rule 17.3 rules out here.
-        size_t length_bytes = 0U;
-        size_t index = 0U;
-
-        while ((length_bytes < sizeof(code)) && (code[length_bytes] != '\0')) {
-            length_bytes++;
-        }
-
-        if (length_bytes == 0U) {
-            ret = ESP_ERR_INVALID_STATE;
-        }
-
-        while ((ret == ESP_OK) && (index < length_bytes)) {
-            const char value = code[index];
-            const bool is_digit = (value >= '0') && (value <= '9');
-            const bool is_lower = (value >= 'a') && (value <= 'z');
-            const bool is_upper = (value >= 'A') && (value <= 'Z');
-
-            if (!is_digit && !is_lower && !is_upper) {
-                // The code reaches a reply inside a JSON string, so a byte that
-                // is neither a letter nor a digit cannot go on the line.
-                ret = ESP_ERR_INVALID_STATE;
-            } else {
-                index++;
-            }
-        }
-
-        if (ret == ESP_OK) {
-            // The length stays inside both objects, so rules 21.17 and 21.18 hold.
-            (void)memcpy(out_text, code, length_bytes);
-            out_text[length_bytes] = '\0';
-        }
+        // The clear above holds a terminator inside the buffer, so the reader
+        // stays inside the object even when the driver writes no terminator.
+        ret = bol_country_code_text(code, sizeof(code), out_text, out_capacity_bytes);
     }
 
     return ret;
