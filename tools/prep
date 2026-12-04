@@ -58,6 +58,11 @@ readonly BOL_HOST_VENV_PY="${BOL_HOST_DIR}/.venv/bin/python3"
 # stage reads it from the same environment that supplies pytest.
 readonly BOL_HOST_VENV_MYPY="${BOL_HOST_DIR}/.venv/bin/mypy"
 readonly BOL_HOST_PACKAGE="src/bolis"
+# The developer scripts of the host directory. ruff reaches them already, because
+# it runs from the host directory over every file. mypy names its paths, so this
+# constant puts the scripts under the same strict check as the package. A wheel
+# carries none of them, because the packaging scope of host/pyproject.toml is src.
+readonly BOL_HOST_TOOLS="tools"
 
 # Every shell script of the repository. A new script adds one entry here, because a
 # find over the tree would also reach a script of a build directory.
@@ -439,8 +444,8 @@ stage_lint_python() {
 
     # The line names the program by its path inside the host directory, because a
     # bare mypy is the resolution that this part avoids.
-    step "cd ${BOL_HOST_DIR} && ${BOL_HOST_VENV_MYPY#"${BOL_HOST_DIR}/"} --strict ${BOL_HOST_PACKAGE}"
-    if ! (cd -- "${host_path}" && "${mypy}" --strict "${BOL_HOST_PACKAGE}"); then
+    step "cd ${BOL_HOST_DIR} && ${BOL_HOST_VENV_MYPY#"${BOL_HOST_DIR}/"} --strict ${BOL_HOST_PACKAGE} ${BOL_HOST_TOOLS}"
+    if ! (cd -- "${host_path}" && "${mypy}" --strict "${BOL_HOST_PACKAGE}" "${BOL_HOST_TOOLS}"); then
         failed=$((failed + 1))
     fi
 
