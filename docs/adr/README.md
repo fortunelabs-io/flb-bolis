@@ -69,3 +69,6 @@ A later record can amend an accepted record by adding to it, which leaves the am
 | 2026-11-17 | [The drift band of a unicast pass](./2026-11-17-the-drift-band-of-a-unicast-pass.md) | Accepted |
 | 2026-11-18 | [The verification pair in a report](./2026-11-18-the-verification-pair-in-a-report.md) | Accepted |
 | 2026-12-01 | [The long-run guard of a pass](./2026-12-01-the-long-run-guard-of-a-pass.md) | Accepted |
+| 2026-12-04 | [The bench values of the first session](./2026-12-04-the-bench-values-of-the-first-session.md) | Accepted |
+| 2026-12-04 | [The chip of the first bench run](./2026-12-04-the-chip-of-the-first-bench-run.md) | Accepted |
+| 2026-12-04 | [The long-run guard after the first session](./2026-12-04-the-long-run-guard-after-the-first-session.md) | Accepted |
