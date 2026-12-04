@@ -38,6 +38,12 @@
 /** @brief The positions of a short pass. */
 #define BOL_TEST_POSITIONS 10U
 
+/** @brief A payload at or below the limit, which maps to one packet. */
+#define BOL_TEST_ONE_PACKET 1U
+
+/** @brief A payload above the limit, which maps to three packets. */
+#define BOL_TEST_THREE_PACKETS 3U
+
 TEST_CASE("a run of one packet fills the first bin", "[bol_rxstats]")
 {
     TEST_ASSERT_EQUAL_UINT32(0U, bol_rxstats_run_length_bin(1U));
@@ -65,7 +71,7 @@ TEST_CASE("a pass with no loss records no run", "[bol_rxstats]")
     bol_receiver_counters_t counters;
     uint32_t position = 0U;
 
-    bol_rxstats_reset(&counters);
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
     while (position < BOL_TEST_POSITIONS) {
         TEST_ASSERT_TRUE(bol_rxstats_accept(&counters, position, BOL_TEST_RSSI));
         position++;
@@ -82,7 +88,7 @@ TEST_CASE("a gap of one packet records a run of one", "[bol_rxstats]")
 {
     bol_receiver_counters_t counters;
 
-    bol_rxstats_reset(&counters);
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
     (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
     (void)bol_rxstats_accept(&counters, 2U, BOL_TEST_RSSI);
     bol_rxstats_finish(&counters, 3U);
@@ -95,7 +101,7 @@ TEST_CASE("a gap of three packets records a run of three", "[bol_rxstats]")
 {
     bol_receiver_counters_t counters;
 
-    bol_rxstats_reset(&counters);
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
     (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
     (void)bol_rxstats_accept(&counters, 4U, BOL_TEST_RSSI);
 
@@ -106,7 +112,7 @@ TEST_CASE("a pass that starts late records the run before it", "[bol_rxstats]")
 {
     bol_receiver_counters_t counters;
 
-    bol_rxstats_reset(&counters);
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
     (void)bol_rxstats_accept(&counters, 2U, BOL_TEST_RSSI);
 
     TEST_ASSERT_EQUAL_UINT32(1U, counters.loss_run_length_histogram[1]);
@@ -116,7 +122,7 @@ TEST_CASE("a pass that ends early records the run after it", "[bol_rxstats]")
 {
     bol_receiver_counters_t counters;
 
-    bol_rxstats_reset(&counters);
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
     (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
     bol_rxstats_finish(&counters, 4U);
 
@@ -127,7 +133,7 @@ TEST_CASE("a pass that received nothing lost every position", "[bol_rxstats]")
 {
     bol_receiver_counters_t counters;
 
-    bol_rxstats_reset(&counters);
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
     bol_rxstats_finish(&counters, 5U);
 
     TEST_ASSERT_EQUAL_UINT32(0U, counters.packets_received);
@@ -138,7 +144,7 @@ TEST_CASE("one position twice counts one duplicate", "[bol_rxstats]")
 {
     bol_receiver_counters_t counters;
 
-    bol_rxstats_reset(&counters);
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
     TEST_ASSERT_TRUE(bol_rxstats_accept(&counters, 3U, BOL_TEST_RSSI));
     TEST_ASSERT_FALSE(bol_rxstats_accept(&counters, 3U, BOL_TEST_RSSI));
 
@@ -150,7 +156,7 @@ TEST_CASE("a reordered pair inside the window is no loss", "[bol_rxstats]")
 {
     bol_receiver_counters_t counters;
 
-    bol_rxstats_reset(&counters);
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
     (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
     (void)bol_rxstats_accept(&counters, 2U, BOL_TEST_RSSI);
     /* Position 1 arrives after position 2, and it fills the gap. */
@@ -165,7 +171,7 @@ TEST_CASE("a packet below the window counts as a duplicate", "[bol_rxstats]")
 {
     bol_receiver_counters_t counters;
 
-    bol_rxstats_reset(&counters);
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
     (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
     (void)bol_rxstats_accept(&counters, BOL_RX_WINDOW_POSITIONS + 10U, BOL_TEST_RSSI);
     TEST_ASSERT_FALSE(bol_rxstats_accept(&counters, 1U, BOL_TEST_RSSI));
@@ -179,7 +185,7 @@ TEST_CASE("the strength of a pass covers the packets that arrived",
     bol_receiver_counters_t counters;
     double mean = 0.0;
 
-    bol_rxstats_reset(&counters);
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
     (void)bol_rxstats_accept(&counters, 0U, -70);
     (void)bol_rxstats_accept(&counters, 1U, -60);
     (void)bol_rxstats_accept(&counters, 2U, -50);
@@ -195,7 +201,7 @@ TEST_CASE("a duplicate changes no strength", "[bol_rxstats]")
     bol_receiver_counters_t counters;
     double mean = 0.0;
 
-    bol_rxstats_reset(&counters);
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
     (void)bol_rxstats_accept(&counters, 0U, -70);
     (void)bol_rxstats_accept(&counters, 0U, -10);
 
@@ -209,7 +215,7 @@ TEST_CASE("a pass that received nothing states no strength", "[bol_rxstats]")
     bol_receiver_counters_t counters;
     double mean = 0.0;
 
-    bol_rxstats_reset(&counters);
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
 
     TEST_ASSERT_FALSE(bol_rxstats_mean_rssi_dbm(&counters, &mean));
 }
@@ -218,7 +224,7 @@ TEST_CASE("a dropped packet is no loss and no corrupt frame", "[bol_rxstats]")
 {
     bol_receiver_counters_t counters;
 
-    bol_rxstats_reset(&counters);
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
     counters.dropped_packets++;
 
     TEST_ASSERT_EQUAL_UINT32(1U, counters.dropped_packets);
@@ -226,11 +232,210 @@ TEST_CASE("a dropped packet is no loss and no corrupt frame", "[bol_rxstats]")
     TEST_ASSERT_EQUAL_UINT32(0U, counters.loss_run_length_histogram[0]);
 }
 
+TEST_CASE("a pass with no loss completes every message of one packet",
+          "[bol_rxstats]")
+{
+    bol_receiver_counters_t counters;
+    uint32_t position = 0U;
+
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
+    while (position < BOL_TEST_POSITIONS) {
+        (void)bol_rxstats_accept(&counters, position, BOL_TEST_RSSI);
+        position++;
+    }
+    bol_rxstats_finish(&counters, BOL_TEST_POSITIONS);
+
+    TEST_ASSERT_EQUAL_UINT32(BOL_TEST_POSITIONS, counters.messages_complete);
+    TEST_ASSERT_EQUAL_UINT32(0U, counters.messages_incomplete);
+}
+
+TEST_CASE("a pass with no loss completes every message of three packets",
+          "[bol_rxstats]")
+{
+    bol_receiver_counters_t counters;
+    uint32_t position = 0U;
+
+    bol_rxstats_reset(&counters, BOL_TEST_THREE_PACKETS);
+    while (position < (BOL_TEST_THREE_PACKETS * 4U)) {
+        (void)bol_rxstats_accept(&counters, position, BOL_TEST_RSSI);
+        position++;
+    }
+    bol_rxstats_finish(&counters, BOL_TEST_THREE_PACKETS * 4U);
+
+    TEST_ASSERT_EQUAL_UINT32(4U, counters.messages_complete);
+    TEST_ASSERT_EQUAL_UINT32(0U, counters.messages_incomplete);
+}
+
+TEST_CASE("a message whose fragment is missing is incomplete", "[bol_rxstats]")
+{
+    bol_receiver_counters_t counters;
+
+    bol_rxstats_reset(&counters, BOL_TEST_THREE_PACKETS);
+    /* Message 0 loses its last fragment, and message 1 arrives whole. */
+    (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 1U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 3U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 4U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 5U, BOL_TEST_RSSI);
+    bol_rxstats_finish(&counters, BOL_TEST_THREE_PACKETS * 2U);
+
+    TEST_ASSERT_EQUAL_UINT32(1U, counters.messages_complete);
+    TEST_ASSERT_EQUAL_UINT32(1U, counters.messages_incomplete);
+}
+
+TEST_CASE("a fragment of a later message closes the one before it",
+          "[bol_rxstats]")
+{
+    bol_receiver_counters_t counters;
+
+    bol_rxstats_reset(&counters, BOL_TEST_THREE_PACKETS);
+    (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 3U, BOL_TEST_RSSI);
+
+    /* The fragment of message 1 closed message 0 before the pass ended. */
+    TEST_ASSERT_EQUAL_UINT32(0U, counters.messages_complete);
+    TEST_ASSERT_EQUAL_UINT32(1U, counters.messages_incomplete);
+}
+
+TEST_CASE("a message that lost every fragment is incomplete", "[bol_rxstats]")
+{
+    bol_receiver_counters_t counters;
+
+    bol_rxstats_reset(&counters, BOL_TEST_THREE_PACKETS);
+    /* Message 1 reaches the receiver with no fragment at all. */
+    (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 1U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 2U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 6U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 7U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 8U, BOL_TEST_RSSI);
+    bol_rxstats_finish(&counters, BOL_TEST_THREE_PACKETS * 3U);
+
+    TEST_ASSERT_EQUAL_UINT32(2U, counters.messages_complete);
+    TEST_ASSERT_EQUAL_UINT32(1U, counters.messages_incomplete);
+}
+
+TEST_CASE("a pass that ends with a fragment missing counts that message",
+          "[bol_rxstats]")
+{
+    bol_receiver_counters_t counters;
+
+    bol_rxstats_reset(&counters, BOL_TEST_THREE_PACKETS);
+    (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 1U, BOL_TEST_RSSI);
+    bol_rxstats_finish(&counters, BOL_TEST_THREE_PACKETS);
+
+    TEST_ASSERT_EQUAL_UINT32(0U, counters.messages_complete);
+    TEST_ASSERT_EQUAL_UINT32(1U, counters.messages_incomplete);
+}
+
+TEST_CASE("a pass that received nothing completes no message", "[bol_rxstats]")
+{
+    bol_receiver_counters_t counters;
+
+    bol_rxstats_reset(&counters, BOL_TEST_THREE_PACKETS);
+    bol_rxstats_finish(&counters, BOL_TEST_THREE_PACKETS * 5U);
+
+    TEST_ASSERT_EQUAL_UINT32(0U, counters.messages_complete);
+    TEST_ASSERT_EQUAL_UINT32(5U, counters.messages_incomplete);
+}
+
+TEST_CASE("the two message counters hold every message of the pass",
+          "[bol_rxstats]")
+{
+    bol_receiver_counters_t counters;
+
+    bol_rxstats_reset(&counters, BOL_TEST_THREE_PACKETS);
+    /* Message 0 arrives whole, message 1 loses one fragment, message 2
+       arrives whole, and message 3 loses every fragment. */
+    (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 1U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 2U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 4U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 5U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 6U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 7U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 8U, BOL_TEST_RSSI);
+    bol_rxstats_finish(&counters, BOL_TEST_THREE_PACKETS * 4U);
+
+    TEST_ASSERT_EQUAL_UINT32(2U, counters.messages_complete);
+    TEST_ASSERT_EQUAL_UINT32(2U, counters.messages_incomplete);
+}
+
+TEST_CASE("a repeated fragment completes no message", "[bol_rxstats]")
+{
+    bol_receiver_counters_t counters;
+
+    bol_rxstats_reset(&counters, BOL_TEST_THREE_PACKETS);
+    (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
+    bol_rxstats_finish(&counters, BOL_TEST_THREE_PACKETS);
+
+    TEST_ASSERT_EQUAL_UINT32(2U, counters.duplicates);
+    TEST_ASSERT_EQUAL_UINT32(0U, counters.messages_complete);
+    TEST_ASSERT_EQUAL_UINT32(1U, counters.messages_incomplete);
+}
+
+TEST_CASE("a reordered fragment of the open message completes it",
+          "[bol_rxstats]")
+{
+    bol_receiver_counters_t counters;
+
+    bol_rxstats_reset(&counters, BOL_TEST_THREE_PACKETS);
+    (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 2U, BOL_TEST_RSSI);
+    /* Fragment 1 arrives after fragment 2 and fills the message. */
+    (void)bol_rxstats_accept(&counters, 1U, BOL_TEST_RSSI);
+    bol_rxstats_finish(&counters, BOL_TEST_THREE_PACKETS);
+
+    TEST_ASSERT_EQUAL_UINT32(1U, counters.messages_complete);
+    TEST_ASSERT_EQUAL_UINT32(0U, counters.messages_incomplete);
+}
+
+TEST_CASE("a fragment of a message that closed reaches no message",
+          "[bol_rxstats]")
+{
+    bol_receiver_counters_t counters;
+
+    bol_rxstats_reset(&counters, BOL_TEST_THREE_PACKETS);
+    (void)bol_rxstats_accept(&counters, 0U, BOL_TEST_RSSI);
+    (void)bol_rxstats_accept(&counters, 1U, BOL_TEST_RSSI);
+    /* The fragment of message 1 closes message 0 with one fragment missing. */
+    (void)bol_rxstats_accept(&counters, 3U, BOL_TEST_RSSI);
+    /* Fragment 2 of message 0 arrives too late to complete it. */
+    TEST_ASSERT_TRUE(bol_rxstats_accept(&counters, 2U, BOL_TEST_RSSI));
+    bol_rxstats_finish(&counters, BOL_TEST_THREE_PACKETS * 2U);
+
+    TEST_ASSERT_EQUAL_UINT32(4U, counters.packets_received);
+    TEST_ASSERT_EQUAL_UINT32(0U, counters.messages_complete);
+    TEST_ASSERT_EQUAL_UINT32(2U, counters.messages_incomplete);
+}
+
+TEST_CASE("a packet that failed a check completes no message", "[bol_rxstats]")
+{
+    bol_receiver_counters_t counters;
+
+    bol_rxstats_reset(&counters, BOL_TEST_ONE_PACKET);
+    /*
+     * The receive task counts a foreign or a corrupt packet and hands it to
+     * no accept call, so the counters of this case hold the state that the
+     * assembly reads after such a packet.
+     */
+    counters.foreign_packets++;
+    counters.corrupt_packets++;
+    bol_rxstats_finish(&counters, BOL_TEST_ONE_PACKET);
+
+    TEST_ASSERT_EQUAL_UINT32(0U, counters.packets_received);
+    TEST_ASSERT_EQUAL_UINT32(0U, counters.messages_complete);
+    TEST_ASSERT_EQUAL_UINT32(1U, counters.messages_incomplete);
+}
+
 TEST_CASE("a NULL pointer changes nothing", "[bol_rxstats]")
 {
     double mean = 0.0;
 
-    bol_rxstats_reset(NULL);
+    bol_rxstats_reset(NULL, BOL_TEST_ONE_PACKET);
     bol_rxstats_finish(NULL, 1U);
     TEST_ASSERT_FALSE(bol_rxstats_accept(NULL, 0U, BOL_TEST_RSSI));
     TEST_ASSERT_FALSE(bol_rxstats_mean_rssi_dbm(NULL, &mean));

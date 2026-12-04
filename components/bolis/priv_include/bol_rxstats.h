@@ -15,6 +15,10 @@
  * highest one seen opens a gap, and the packets of that gap are one loss
  * run. A position that the window already marks is a duplicate.
  *
+ * The module assembles one message at a time, because a pass sends whole
+ * messages in order. The position of a packet states its message, so the
+ * assembly needs the packets of one message and no table of messages.
+ *
  * This module touches no radio and no task. It holds the state machine of a
  * pass, so the reader tests drive it on the host.
  */
@@ -61,6 +65,10 @@ typedef struct {
     uint64_t window;               /*!< The positions that the window marks. */
     uint32_t highest_position;     /*!< The highest position that arrived. */
     bool has_position;             /*!< Whether any packet arrived. */
+    uint32_t packets_per_message;  /*!< The packets of one message of the pass. */
+    uint32_t open_message;         /*!< The message that the assembly holds. */
+    uint32_t open_fragments;       /*!< The fragments of that message that arrived. */
+    bool has_open_message;         /*!< Whether the assembly holds a message. */
 } bol_receiver_counters_t;
 
 /**
@@ -76,11 +84,17 @@ typedef struct {
 uint32_t bol_rxstats_run_length_bin(uint32_t run_length);
 
 /**
- * @brief Clears every counter and the window of one pass.
+ * @brief Clears every counter and the window of one pass, and arms its geometry.
  *
- * @param[out] counters  The counters to clear.
+ * The packets of one message state where each message of the pass starts, so
+ * the assembly takes that value here and holds it for the pass.
+ *
+ * @param[out] counters            The counters to clear.
+ * @param[in]  packets_per_message The packets of one message, 1 or more. A
+ *                                 value of 0 arms 1, because a message holds
+ *                                 at least one fragment.
  */
-void bol_rxstats_reset(bol_receiver_counters_t *counters);
+void bol_rxstats_reset(bol_receiver_counters_t *counters, uint32_t packets_per_message);
 
 /**
  * @brief Returns the position of one packet inside its pass.
@@ -101,6 +115,15 @@ uint32_t bol_rxstats_position(uint32_t message_id, uint8_t fragment_index,
  * that gap to the histogram as one loss run. A position that the window
  * marks, or one below the floor of the window, counts as a duplicate.
  *
+ * A packet that is new reaches the assembly. A packet of the message that the
+ * assembly holds raises its fragments. A packet of a later message closes
+ * that message, counts every message between the two in messages_incomplete,
+ * and opens the later one. A packet of a message that already closed reaches
+ * no message, because the assembly holds one message at a time.
+ *
+ * @note Call only from the task that drains the queue. The counters carry no
+ *       lock.
+ *
  * @param[in,out] counters  The counters of the pass.
  * @param[in]     position  The position of the packet inside its pass.
  * @param[in]     rssi_dbm  The strength that the driver reported, in dBm.
@@ -111,13 +134,21 @@ bool bol_rxstats_accept(bol_receiver_counters_t *counters, uint32_t position,
                         int32_t rssi_dbm);
 
 /**
- * @brief Closes a pass and counts the run that its end left open.
+ * @brief Closes a pass and counts the run and the messages that its end left open.
  *
  * A pass that stops before its last position lost every packet after the
  * highest one that arrived, and that gap is one further loss run.
  *
+ * The message that the assembly holds closes here. It counts in
+ * messages_complete when every fragment of it arrived, and in
+ * messages_incomplete otherwise. Every message that the pass sent and that
+ * the assembly never opened counts in messages_incomplete, so the two message
+ * counters together state the messages of the pass.
+ *
  * @param[in,out] counters   The counters of the pass.
- * @param[in]     positions  The positions that the pass sent.
+ * @param[in]     positions  The positions that the pass sent. A pass sends
+ *                           whole messages, so this is a whole multiple of
+ *                           the packets of one message.
  */
 void bol_rxstats_finish(bol_receiver_counters_t *counters, uint32_t positions);
 

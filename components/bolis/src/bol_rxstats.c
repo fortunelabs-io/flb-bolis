@@ -16,6 +16,10 @@
  *
  * The window holds the 64 most recent positions in one unsigned value of 64
  * bits, so the memory of a pass does not grow with its frame budget.
+ *
+ * The assembly holds one message, because a pass sends whole messages in
+ * order. The position of a packet states its message, so the assembly needs
+ * one message index and one fragment count rather than a table.
  */
 
 #include <stdbool.h>
@@ -49,11 +53,72 @@ uint32_t bol_rxstats_run_length_bin(uint32_t run_length)
 }
 
 // cppcheck-suppress misra-c2012-8.7 ; another file calls this, and the addon reads one translation unit at a time
-void bol_rxstats_reset(bol_receiver_counters_t *counters)
+void bol_rxstats_reset(bol_receiver_counters_t *counters, uint32_t packets_per_message)
 {
     if (counters != NULL) {
         /* The counters hold no pointer, so one clear sets every field. */
         (void)memset(counters, 0, sizeof(*counters));
+        counters->packets_per_message = (packets_per_message > 0U) ? packets_per_message : 1U;
+    }
+}
+
+/**
+ * @brief Returns the packets of one message that the pass armed.
+ *
+ * The value divides a position, so it is never 0. A pass that armed no
+ * geometry reads one packet per message.
+ */
+static uint32_t bol_rxstats_per_message(const bol_receiver_counters_t *counters)
+{
+    return (counters->packets_per_message > 0U) ? counters->packets_per_message : 1U;
+}
+
+/**
+ * @brief Closes the message that the assembly holds.
+ *
+ * A message whose every fragment arrived counts in messages_complete, and a
+ * message that ends with a fragment missing counts in messages_incomplete.
+ */
+static void bol_rxstats_close_message(bol_receiver_counters_t *counters)
+{
+    if (counters->open_fragments >= bol_rxstats_per_message(counters)) {
+        counters->messages_complete++;
+    } else {
+        counters->messages_incomplete++;
+    }
+
+    counters->has_open_message = false;
+}
+
+/**
+ * @brief Adds one packet that is new to the assembly of its message.
+ */
+static void bol_rxstats_assemble(bol_receiver_counters_t *counters, uint32_t position)
+{
+    const uint32_t message = position / bol_rxstats_per_message(counters);
+
+    if (counters->has_open_message && (message == counters->open_message)) {
+        counters->open_fragments++;
+    } else if (counters->has_open_message && (message < counters->open_message)) {
+        /*
+         * A fragment of a later message already closed this one, so this
+         * packet reaches no message. The assembly holds one message at a
+         * time, which the receiving loop record fixes.
+         */
+    } else {
+        /* A message that no fragment opened before a later one arrived is
+           incomplete, and a pass sends its messages in order. */
+        uint32_t skipped = message;
+
+        if (counters->has_open_message) {
+            skipped = (message - counters->open_message) - 1U;
+            bol_rxstats_close_message(counters);
+        }
+
+        counters->messages_incomplete += skipped;
+        counters->open_message = message;
+        counters->open_fragments = 1U;
+        counters->has_open_message = true;
     }
 }
 
@@ -156,6 +221,7 @@ bool bol_rxstats_accept(bol_receiver_counters_t *counters, uint32_t position,
         if (is_new) {
             counters->packets_received++;
             bol_rxstats_add_rssi(counters, rssi_dbm);
+            bol_rxstats_assemble(counters, position);
         }
     }
 
@@ -166,6 +232,9 @@ bool bol_rxstats_accept(bol_receiver_counters_t *counters, uint32_t position,
 void bol_rxstats_finish(bol_receiver_counters_t *counters, uint32_t positions)
 {
     if (counters != NULL) {
+        const uint32_t messages = positions / bol_rxstats_per_message(counters);
+        uint32_t closed;
+
         if (!counters->has_position) {
             bol_rxstats_add_run(counters, positions);
         } else if (positions > (counters->highest_position + 1U)) {
@@ -173,6 +242,20 @@ void bol_rxstats_finish(bol_receiver_counters_t *counters, uint32_t positions)
                                 positions - counters->highest_position - 1U);
         } else {
             /* The pass ended on the position that it sent last. */
+        }
+
+        if (counters->has_open_message) {
+            bol_rxstats_close_message(counters);
+        }
+
+        /*
+         * Each close counts the messages that it passed, so the two counters
+         * together hold every message up to the one that closed last. The
+         * messages after it reached the end of the pass with no fragment.
+         */
+        closed = counters->messages_complete + counters->messages_incomplete;
+        if (messages > closed) {
+            counters->messages_incomplete += messages - closed;
         }
     }
 }

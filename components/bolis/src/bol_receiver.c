@@ -192,7 +192,7 @@ esp_err_t bol_receiver_start(void)
     }
 
     if (ret == ESP_OK) {
-        bol_rxstats_reset(&s_counters);
+        bol_rxstats_reset(&s_counters, s_packets_per_message);
         portENTER_CRITICAL(&s_dropped_lock);
         s_dropped_packets = 0U;
         portEXIT_CRITICAL(&s_dropped_lock);
@@ -235,7 +235,7 @@ esp_err_t bol_receiver_arm(uint32_t run_id, uint16_t cell_id, bol_pass_t pass,
         ret = ESP_ERR_INVALID_ARG;
     } else {
         s_is_armed = false;
-        bol_rxstats_reset(&s_counters);
+        bol_rxstats_reset(&s_counters, packets_per_message);
         portENTER_CRITICAL(&s_dropped_lock);
         s_dropped_packets = 0U;
         portEXIT_CRITICAL(&s_dropped_lock);
