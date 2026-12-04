@@ -21,10 +21,25 @@ python3 -m venv .venv
 . .venv/bin/activate
 ruff check .
 ruff format --check .
-mypy --strict src/bolis
+mypy --strict src/bolis tools
 pytest
 ```
 
 `tools/prep test` runs `pytest` from this environment as part of the local test stage. Create the environment before that stage, or it reports `SKIP` with the command above.
 
 `tools/prep lint` runs the first three commands as part of the local lint stage, and `mise run lint-python` runs them on their own. Both read `mypy` from this environment. The lint stage fails when the environment is absent, because a stage that ran no check must not report a pass.
+
+## Developer scripts
+
+`tools/` holds the scripts that a developer runs against a bench. The packaging scope of `pyproject.toml` is `src`, so no wheel carries them. `ruff` reaches them because it runs over this whole directory, and `mypy` names them beside the package, so a script here meets the same standard as the package.
+
+`tools/bench_session.py` drives one bench spike session over the control line and writes its observations as JSON. The CLI offers `flash` and `run`, and a spike needs one command at a time with its own frame budget, so the script sends `hello`, `role`, `cell`, `go`, and `stats` in the order that [`docs/bench-spike.md`](../docs/bench-spike.md) section 3 states. It needs two flashed nodes on two serial ports.
+
+```
+.venv/bin/python tools/bench_session.py /dev/ttyUSB0 /dev/ttyUSB1 \
+    --out observations.json --run-id 20261204
+```
+
+The first port takes the sender role. `--facts` selects the facts to run, such as `--facts 1,3`, which skips the pass of fact 2 that crosses 78,000 frames and takes about two and a half minutes. `--channel`, `--power`, `--payload`, and `--frames` set the condition of each cell.
+
+The script writes no evidence file. A number carries `[measured]` only when a file in [`evidence/`](../evidence/) states its provenance, and a person writes that file ([`evidence/README.md`](../evidence/README.md)). No output of the script holds a MAC address.

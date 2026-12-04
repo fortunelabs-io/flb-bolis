@@ -87,7 +87,7 @@ dir = "host"
 run = [
     "ruff check .",
     "ruff format --check .",
-    ".venv/bin/mypy --strict src/bolis",
+    ".venv/bin/mypy --strict src/bolis tools",
 ]
 
 [tasks.fix-python]
