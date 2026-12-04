@@ -1,7 +1,7 @@
 # The bench values of the first session
 
 Date: 2026-12-04
-Status: Proposed
+Status: Accepted
 
 ## Context
 

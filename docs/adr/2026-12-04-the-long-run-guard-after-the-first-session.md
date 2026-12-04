@@ -1,7 +1,7 @@
 # The long-run guard after the first session
 
 Date: 2026-12-04
-Status: Proposed
+Status: Accepted
 
 ## Context
 
