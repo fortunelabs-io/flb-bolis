@@ -1,7 +1,7 @@
 # The chip of the first bench run
 
 Date: 2026-12-04
-Status: Proposed
+Status: Accepted
 
 ## Context
 
