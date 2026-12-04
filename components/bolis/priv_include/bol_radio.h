@@ -24,12 +24,11 @@
 
 #include "esp_err.h"
 
+#include "bol_country.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-/** @brief The bytes of a country code as text, with its null terminator. */
-#define BOL_COUNTRY_TEXT_BYTES 4U
 
 /**
  * @brief Returns the address that a broadcast pass sends to.
@@ -46,8 +45,10 @@ const uint8_t *bol_radio_broadcast_address(void);
  * reader takes the code from the driver rather than from the setting that
  * configured it, so the reply states what applied.
  *
- * The code reaches a reply inside a JSON string, so this function accepts a
- * code of letters and digits only and rejects anything else.
+ * The driver reports a country string of three octets, where the third holds
+ * the operating environment of 802.11d. bol_country_code_text removes that
+ * octet when it is a space and checks every remaining byte, because the code
+ * reaches a reply inside a JSON string.
  *
  * @pre WiFi has started.
  *
@@ -60,8 +61,9 @@ const uint8_t *bol_radio_broadcast_address(void);
  * @retval ESP_ERR_INVALID_ARG    The pointer is NULL.
  * @retval ESP_ERR_INVALID_SIZE   The buffer is shorter than
  *                                BOL_COUNTRY_TEXT_BYTES.
- * @retval ESP_ERR_INVALID_STATE  The driver reported a code that holds a byte
- *                                which is neither a letter nor a digit.
+ * @retval ESP_ERR_INVALID_STATE  The driver reported a string that holds no
+ *                                country, or a byte that is neither a letter
+ *                                nor a digit.
  * @retval Other                  The code that the failing ESP-IDF call returned.
  */
 esp_err_t bol_radio_country_code(char *out_text, size_t out_capacity_bytes);
