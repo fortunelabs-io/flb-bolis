@@ -142,6 +142,13 @@ static void bol_receiver_handle(const bol_receiver_entry_t *entry)
     } else if (!bol_frame_fill_is_intact(&header, entry->header,
                                          BOL_FRAME_HEADER_BYTES)) {
         s_counters.corrupt_packets++;
+    } else if (!bol_rxstats_fragment_fits(header.fragment_index, header.fragment_count,
+                                          s_packets_per_message)) {
+        // The run, the cell, and the pass matched, and both nodes took the
+        // geometry from one cell command, so a fragment that does not fit
+        // states a damaged header rather than another pass (decision record
+        // 2026-12-04-the-fragment-index-of-a-received-packet.md).
+        s_counters.corrupt_packets++;
     } else {
         const uint32_t position = bol_rxstats_position(header.message_id,
                                                        header.fragment_index,

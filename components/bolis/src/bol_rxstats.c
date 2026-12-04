@@ -123,6 +123,15 @@ static void bol_rxstats_assemble(bol_receiver_counters_t *counters, uint32_t pos
 }
 
 // cppcheck-suppress misra-c2012-8.7 ; another file calls this, and the addon reads one translation unit at a time
+bool bol_rxstats_fragment_fits(uint8_t fragment_index, uint8_t fragment_count,
+                               uint32_t packets_per_message)
+{
+    const uint32_t count = (uint32_t)fragment_count;
+
+    return (count == packets_per_message) && ((uint32_t)fragment_index < count);
+}
+
+// cppcheck-suppress misra-c2012-8.7 ; another file calls this, and the addon reads one translation unit at a time
 uint32_t bol_rxstats_position(uint32_t message_id, uint8_t fragment_index,
                               uint32_t packets_per_message)
 {
