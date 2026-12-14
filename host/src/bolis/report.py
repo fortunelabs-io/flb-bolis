@@ -178,6 +178,39 @@ def labelled(entry: Mapping[str, Any], pointer: str, record_name: str) -> str:
     )
 
 
+def verification_pair(run: Mapping[str, Any], record_name: str) -> str:
+    """Renders the verification pair statement of a report.
+
+    A run that belongs to a pair states the other run of it. A run that
+    belongs to no pair states that as a sentence, so a reader cannot read
+    silence as a pair. The statement carries no verdict, because the pass test
+    reads both runs and the builder reads one record (decision
+    2026-11-18-the-verification-pair-in-a-report.md).
+
+    The pair run ID carries no origin label, because a run ID names a run
+    rather than stating a quantity of it. It links to the key of this record
+    that holds it, and to no file of the other run.
+
+    Args:
+        run: The run section of the record.
+        record_name: The file name of the run record of this run.
+
+    Returns:
+        One paragraph for the coverage and limits section.
+    """
+    pair_run_id = run.get("verification_pair_run_id")
+    if pair_run_id is None:
+        return "<p>This run belongs to no verification pair.</p>"
+
+    href = f"{_text(record_name)}#{_text('/run/verification_pair_run_id')}"
+    return (
+        f"<p>This run belongs to a verification pair with run "
+        f'<a href="{href}">{_text(_digits(pair_run_id))}</a>. '
+        f"This report states no verdict on the pair, because the pass test "
+        f"reads both runs of the pair and this report reads one record.</p>"
+    )
+
+
 def labelled_no_link(value: float, label: str) -> str:
     """Renders one labelled number that no single key of the record states.
 
@@ -805,6 +838,9 @@ def render(document: Mapping[str, Any], record_name: str) -> str:
         '<h2>Coverage and limits</h2><ul class="limits">'
         + "".join(f"<li>{_text(limit)}</li>" for limit in LIMITS)
         + "</ul>"
+        # The pair sits beside the limits and outside the three of
+        # specification section 4, which that list holds.
+        + verification_pair(run, record_name)
     )
     body.append(
         '<h2>Origin labels</h2><dl class="legend">'

@@ -102,6 +102,17 @@ def test_the_page_states_what_replaces_it() -> None:
     assert "later calendar day" in text
 
 
+def test_the_page_states_the_pair_as_a_placeholder_and_in_the_banner() -> None:
+    """The mockup states the pair twice, and its placeholder carries no link."""
+    page = render_mockup()
+    text = visible_text(page)
+
+    assert "belongs to a verification pair with run &lt;run id&gt;" in text
+    assert "until a verification pair passes" in text
+    statement = page.split("belongs to a verification pair")[1].split("</p>")[0]
+    assert "<a " not in statement
+
+
 def test_the_page_runs_nothing_and_loads_nothing() -> None:
     """The report rules keep one static file with no network request."""
     page = render_mockup()
