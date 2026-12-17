@@ -66,6 +66,29 @@ TEST_CASE("the position of a packet follows its message and fragment",
     TEST_ASSERT_EQUAL_UINT32(7U, bol_rxstats_position(7U, 0U, 1U));
 }
 
+TEST_CASE("a fragment of the armed geometry fits", "[bol_rxstats]")
+{
+    TEST_ASSERT_TRUE(bol_rxstats_fragment_fits(0U, 3U, BOL_TEST_THREE_PACKETS));
+    TEST_ASSERT_TRUE(bol_rxstats_fragment_fits(2U, 3U, BOL_TEST_THREE_PACKETS));
+    TEST_ASSERT_TRUE(bol_rxstats_fragment_fits(0U, 1U, BOL_TEST_ONE_PACKET));
+}
+
+TEST_CASE("a fragment index at or above the count does not fit", "[bol_rxstats]")
+{
+    TEST_ASSERT_FALSE(bol_rxstats_fragment_fits(3U, 3U, BOL_TEST_THREE_PACKETS));
+    TEST_ASSERT_FALSE(bol_rxstats_fragment_fits(200U, 3U, BOL_TEST_THREE_PACKETS));
+    TEST_ASSERT_FALSE(bol_rxstats_fragment_fits(1U, 1U, BOL_TEST_ONE_PACKET));
+}
+
+TEST_CASE("a fragment count that the pass did not arm does not fit",
+          "[bol_rxstats]")
+{
+    TEST_ASSERT_FALSE(bol_rxstats_fragment_fits(0U, 2U, BOL_TEST_THREE_PACKETS));
+    TEST_ASSERT_FALSE(bol_rxstats_fragment_fits(0U, 4U, BOL_TEST_THREE_PACKETS));
+    TEST_ASSERT_FALSE(bol_rxstats_fragment_fits(0U, 0U, BOL_TEST_ONE_PACKET));
+    TEST_ASSERT_FALSE(bol_rxstats_fragment_fits(0U, 3U, BOL_TEST_ONE_PACKET));
+}
+
 TEST_CASE("a pass with no loss records no run", "[bol_rxstats]")
 {
     bol_receiver_counters_t counters;

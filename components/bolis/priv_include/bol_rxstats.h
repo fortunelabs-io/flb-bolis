@@ -97,7 +97,30 @@ uint32_t bol_rxstats_run_length_bin(uint32_t run_length);
 void bol_rxstats_reset(bol_receiver_counters_t *counters, uint32_t packets_per_message);
 
 /**
+ * @brief Reports whether the fragment of a packet fits the armed geometry.
+ *
+ * The position of a packet holds its fragment index, so an index at or above
+ * the packets of one message maps to a position inside a later message. A
+ * packet that reaches this check already matched the run, the cell, and the
+ * pass, and the sender of that pass took its geometry from the same cell
+ * command as the receiver. A packet that does not fit therefore reached the
+ * node with a damaged header
+ * (2026-12-04-the-fragment-index-of-a-received-packet.md).
+ *
+ * @param[in] fragment_index     The fragment that the header states.
+ * @param[in] fragment_count     The fragments that the header states.
+ * @param[in] packets_per_message The packets of one message that the pass armed.
+ *
+ * @return True when the count equals the armed packets of one message and the
+ *         index is below the count.
+ */
+bool bol_rxstats_fragment_fits(uint8_t fragment_index, uint8_t fragment_count,
+                               uint32_t packets_per_message);
+
+/**
  * @brief Returns the position of one packet inside its pass.
+ *
+ * @pre bol_rxstats_fragment_fits returned true for the header of this packet.
  *
  * @param[in] message_id         The message that the header states.
  * @param[in] fragment_index     The fragment that the header states.
