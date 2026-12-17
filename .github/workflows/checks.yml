@@ -41,10 +41,94 @@ env:
   BOL_SHELLCHECK_VERSION: "0.11.0"
 
 jobs:
+  # Which parts of the repository a pull request touched. Each job below reads one output
+  # of this job and runs only when its own part changed. A record in docs/adr/ or a file in
+  # docs/compliance/ therefore costs no ESP-IDF build and no cppcheck build.
+  #
+  # The gate is a job-level `if`, not `on.push.paths`. A path filter at the workflow level
+  # creates no check run at all, so a required check would wait forever on a pull request
+  # that changed documentation alone. A job that an `if` skips reports a result, and a
+  # required check accepts that result.
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      native: ${{ steps.filter.outputs.native }}
+      host: ${{ steps.filter.outputs.host }}
+      shell: ${{ steps.filter.outputs.shell }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The filter compares two commits, so the job needs more than the tip.
+          fetch-depth: 0
+
+      - name: Name the part that each changed path belongs to
+        id: filter
+        shell: bash
+        env:
+          # A branch name is a value that a contributor chooses, so it reaches the script
+          # through the environment and never through the script text.
+          BOL_BASE_REF: ${{ github.base_ref }}
+          BOL_EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+
+          # A push to main and a manual run carry no pull request to compare against, and a
+          # merge is the point where the full set matters most. Both run every job.
+          if [ "${BOL_EVENT}" != "pull_request" ]; then
+            echo "The event is ${BOL_EVENT}, so every job runs."
+            {
+              echo "native=true"
+              echo "host=true"
+              echo "shell=true"
+            } >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          git fetch --no-tags --depth=0 origin "${BOL_BASE_REF}"
+          # The three-dot form lists what this branch changed and omits what the base
+          # branch changed after the branch point.
+          git diff --name-only "origin/${BOL_BASE_REF}...HEAD" > changed.txt
+          printf 'changed files:\n'
+          sed 's/^/  /' changed.txt
+
+          # An empty list means the comparison found nothing, which reads the same way as a
+          # branch that changed nothing. Neither case justifies skipping a check.
+          if [ ! -s changed.txt ]; then
+            echo "The comparison listed no file, so every job runs."
+            {
+              echo "native=true"
+              echo "host=true"
+              echo "shell=true"
+            } >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          # A change to this workflow, to a checker configuration, or to the tool pins can
+          # change the result of any job, so each pattern below also names those paths.
+          match() {
+            grep -qE "$1" changed.txt && echo "true" || echo "false"
+          }
+
+          common='^(\.github/workflows/|mise\.toml$)'
+          native="$(match "${common}|^components/|^\.clang-tidy$|^docs/Doxyfile$")"
+          host="$(match "${common}|^host/|^schema/")"
+          shell_scripts="$(match "${common}|^tools/|\.sh$")"
+
+          printf 'native=%s host=%s shell=%s\n' "${native}" "${host}" "${shell_scripts}"
+          {
+            echo "native=${native}"
+            echo "host=${host}"
+            echo "shell=${shell_scripts}"
+          } >> "${GITHUB_OUTPUT}"
+
   build:
     name: Build on ESP-IDF ${{ matrix.idf }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -81,6 +165,8 @@ jobs:
     name: Layout
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     container: espressif/idf:release-v5.5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -119,6 +205,8 @@ jobs:
     name: Reader tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     container: espressif/idf:release-v5.5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -171,6 +259,8 @@ jobs:
     name: MISRA C:2012
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     container: espressif/idf:release-v5.5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -306,6 +396,8 @@ jobs:
     name: CERT C
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     container: espressif/idf:release-v5.5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -380,6 +472,8 @@ jobs:
     name: Documentation
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     container: espressif/idf:release-v5.5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -414,6 +508,8 @@ jobs:
     name: Host package
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.host == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -469,6 +565,8 @@ jobs:
     name: Shell scripts
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
