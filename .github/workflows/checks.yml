@@ -265,7 +265,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The build of cppcheck does not depend on the repository, so it depends on the
+      # pinned version and the image alone. The key therefore names both and carries no
+      # file hash, and a cache entry survives every commit until the pin moves.
+      - name: Restore the cppcheck build
+        id: cppcheck_cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          # cmake --install writes the binary, the cfg files, and the addons under one
+          # prefix (cli/CMakeLists.txt of the cppcheck source), so one path holds
+          # everything the check needs and no second path can drift from it.
+          path: cppcheck-prefix
+          key: cppcheck-${{ env.BOL_CPPCHECK_VERSION }}-idf-release-v5.5-x64
+
       - name: Build cppcheck from source
+        if: steps.cppcheck_cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -281,19 +295,37 @@ jobs:
           tar -xzf cppcheck.tar.gz -C cppcheck-src --strip-components=1
           # The match compiler and the rule back end both lengthen the build. The MISRA
           # addon needs neither: it reads a dump that cppcheck writes, through python3.
+          #
+          # The install goes to a directory of the workspace rather than to /usr/local,
+          # because the cache stores a path of the workspace and not a path of the image.
+          # FILESDIR names where the binary looks for its cfg files, so the binary reads
+          # the same files after a restore as it read after a build.
           cmake -S cppcheck-src -B cppcheck-build \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="${GITHUB_WORKSPACE}/cppcheck-prefix" \
+            -DFILESDIR="${GITHUB_WORKSPACE}/cppcheck-prefix/share/Cppcheck" \
             -DUSE_MATCHCOMPILER=OFF \
             -DHAVE_RULES=OFF
           cmake --build cppcheck-build --parallel "$(nproc)"
           cmake --install cppcheck-build
 
+      - name: Put the cppcheck prefix before the cppcheck of the image
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The image carries a cppcheck of its own on PATH. This line puts the pinned
+          # binary first, and the step below states which binary answered.
+          echo "${GITHUB_WORKSPACE}/cppcheck-prefix/bin" >> "${GITHUB_PATH}"
+
       - name: Assert the cppcheck version matches the pin
         shell: bash
+        env:
+          BOL_CACHE_HIT: ${{ steps.cppcheck_cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
           # A cppcheck that the image already carries would otherwise pass as the pinned
           # one, so the job states which binary answers and compares its version.
+          printf 'cache hit: %s\n' "${BOL_CACHE_HIT:-false}"
           printf 'cppcheck resolves to: %s\n' "$(command -v cppcheck)"
           printf 'cppcheck reports: %s\n' "$(cppcheck --version)"
           built="$(cppcheck --version | awk '{print $2}')"
@@ -302,9 +334,22 @@ jobs:
               "${BOL_CPPCHECK_VERSION}" "${built}"
             exit 1
           fi
-          # The addon reaches cppcheck by path, so the layout that cmake --install chose
-          # cannot change which script runs.
-          test -f cppcheck-src/addons/misra.py
+
+          # A restored prefix that lost its cfg files still reports the pinned version,
+          # because --version reads no cfg. The check would then run with a smaller
+          # library than the compliance evidence records. This probe loads the library
+          # over a trivial file, so a cache entry that lost a file fails here.
+          printf 'int main(void) { return 0; }\n' > cppcheck-probe.c
+          cppcheck --library=std --enable=style cppcheck-probe.c 2>&1 | tee probe.log
+          if grep -qiE 'failed to load|could not find' probe.log; then
+            echo "cppcheck did not load its cfg files. The cache entry is incomplete."
+            exit 1
+          fi
+          echo "cppcheck loaded its library."
+
+          # The check names the addon by path, so the job states that the path exists
+          # before the check runs rather than letting cppcheck report a missing addon.
+          test -f "${GITHUB_WORKSPACE}/cppcheck-prefix/share/Cppcheck/addons/misra.py"
 
       - name: Build to produce the compilation databases
         shell: bash
@@ -333,7 +378,7 @@ jobs:
                     components/bolis/test_apps/json/build; do
             cppcheck \
               --project="${db}/compile_commands.json" \
-              --addon=cppcheck-src/addons/misra.py \
+              --addon="${GITHUB_WORKSPACE}/cppcheck-prefix/share/Cppcheck/addons/misra.py" \
               --file-filter='*components/bolis/*' \
               --inline-suppr \
               --enable=style \
