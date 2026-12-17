@@ -142,6 +142,14 @@ FIXED_SEED = 12345
 
 PORTS = ("/dev/ttyUSB0", "/dev/ttyUSB1")
 
+# The two run IDs of a verification pair. The two runs state crossed
+# values, so both are chosen before the first run starts.
+STATED_RUN_ID = 20261204
+PAIR_RUN_ID = 20261205
+
+# One above the range that a run ID holds.
+RUN_ID_ABOVE_RANGE = 4294967296
+
 # The five entries of the declared section of thinkbook section 9.
 EXPECTED_DECLARED_KEYS = (
     "distance",
@@ -196,6 +204,8 @@ def run_args(
         print_plan=True,
         out=Path(),
         declared_text=dict.fromkeys(EXPECTED_DECLARED_KEYS, ""),
+        run_id=None,
+        pair_run_id=None,
     )
 
 
@@ -507,6 +517,116 @@ def test_a_run_states_the_country_code_that_the_node_reported(
         next(iter(sorted(tmp_path.glob("*.json")))).read_text(encoding="utf-8")
     )
     assert document["setup"]["country_code"] == "JP"
+
+
+def test_a_run_uses_the_run_id_that_the_user_stated(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A stated run ID reaches the record and the file name as one value."""
+    attach_fake_nodes(monkeypatch)
+
+    assert (
+        main(["run", *PORTS, "--out", str(tmp_path), "--run-id", str(STATED_RUN_ID)])
+        == 0
+    )
+
+    records = sorted(tmp_path.glob("*.json"))
+    assert len(records) == 1
+    assert str(STATED_RUN_ID) in records[0].name
+    document = json.loads(records[0].read_text(encoding="utf-8"))
+    assert document["run"]["run_id"] == STATED_RUN_ID
+
+
+def test_a_run_writes_the_pair_link_into_its_record(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Each record of a pair carries the link to the other run."""
+    attach_fake_nodes(monkeypatch)
+
+    status = main(
+        [
+            "run",
+            *PORTS,
+            "--out",
+            str(tmp_path),
+            "--run-id",
+            str(STATED_RUN_ID),
+            "--pair",
+            str(PAIR_RUN_ID),
+        ]
+    )
+
+    assert status == 0
+    document = json.loads(
+        next(iter(sorted(tmp_path.glob("*.json")))).read_text(encoding="utf-8")
+    )
+    assert document["run"]["verification_pair_run_id"] == PAIR_RUN_ID
+
+
+def test_a_run_without_the_pair_option_states_no_pair(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A run that belongs to no pair writes null."""
+    attach_fake_nodes(monkeypatch)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path)]) == 0
+
+    document = json.loads(
+        next(iter(sorted(tmp_path.glob("*.json")))).read_text(encoding="utf-8")
+    )
+    assert document["run"]["verification_pair_run_id"] is None
+
+
+def test_a_run_refuses_a_run_id_that_a_record_already_names(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Two records of one directory that share an ID overwrite each other."""
+    attach_fake_nodes(monkeypatch)
+    (tmp_path / f"bolis-{STATED_RUN_ID}.json").write_text("{}", encoding="utf-8")
+
+    status = main(
+        ["run", *PORTS, "--out", str(tmp_path), "--run-id", str(STATED_RUN_ID)]
+    )
+
+    assert status == 1
+    assert "already names a record" in capsys.readouterr().err
+
+
+def test_a_run_refuses_a_pair_that_names_the_run_itself(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """A run is not the other run of its own pair."""
+    attach_fake_nodes(monkeypatch)
+
+    status = main(
+        [
+            "run",
+            *PORTS,
+            "--out",
+            str(tmp_path),
+            "--run-id",
+            str(STATED_RUN_ID),
+            "--pair",
+            str(STATED_RUN_ID),
+        ]
+    )
+
+    assert status == 1
+    assert "the run ID of this run" in capsys.readouterr().err
+    assert not sorted(tmp_path.glob("*.json"))
+
+
+@pytest.mark.parametrize("option", ["--run-id", "--pair"])
+def test_a_run_refuses_an_id_outside_the_range_of_a_run_id(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, option: str
+) -> None:
+    """Either option holds an unsigned integer of 32 bits."""
+    status = main(
+        ["run", *PORTS, "--out", str(tmp_path), option, str(RUN_ID_ABOVE_RANGE)]
+    )
+
+    assert status == 1
+    assert "A run ID holds 0 to 4294967295" in capsys.readouterr().err
 
 
 def test_a_run_that_loses_a_node_keeps_the_cells_that_ran(

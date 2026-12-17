@@ -68,6 +68,8 @@ A user who needs a specific ESP-IDF version or sdkconfig replaces step 3 with a 
 
 `--out` names the directory that the host writes into, and the working directory applies when the user gives no `--out` ([`2026-11-12-run-record-format.md`](./adr/2026-11-12-run-record-format.md)).
 
+`--run-id` states the run ID of the run, and `--pair` states the run ID of the other run of a verification pair. Each one takes an unsigned integer of 32 bits. A run that states no `--run-id` draws one, and a run that states no `--pair` writes `null` into `verification_pair_run_id`. The host refuses a stated run ID that a record of the output directory already names, a value outside 0 to 4294967295 in either option, and a `--pair` equal to the run ID of the same run ([`2026-12-04-the-stated-run-id-and-the-pair-link.md`](./adr/2026-12-04-the-stated-run-id-and-the-pair-link.md)).
+
 ## 5. The firmware
 
 ### 5.1 Radio ownership and the start contract
@@ -202,6 +204,8 @@ The receive callback runs in the WiFi task, so it copies the packet header, the 
 
 **Sequence numbers.** The receiver derives the position of a packet inside its pass from the message ID and the fragment index of its header. It holds a window of the 64 most recent positions `[proposal]`. A packet whose position the window already marks counts in `duplicates`, and so does a packet below the floor of the window. The window bounds the memory of the receiver at 64 bits per pass ([`2026-11-13-the-receiving-loop-of-a-pass.md`](./adr/2026-11-13-the-receiving-loop-of-a-pass.md)).
 
+**A packet whose fragment does not fit.** The receive task checks that the fragment count of the header equals the packets of one message that the receiver armed at `cell`, and that the fragment index is below that count. A packet that fails either check counts in `corrupt_packets` and reaches no position, no histogram bin, and no message. A packet that reaches this check already matched the run, the cell, and the pass, and both nodes take the geometry from one `cell` command, so a fragment that does not fit states a damaged header. `corrupt_packets` therefore counts a packet that failed the fill, the length, or a header field that the armed geometry contradicts ([`2026-12-04-the-fragment-index-of-a-received-packet.md`](./adr/2026-12-04-the-fragment-index-of-a-received-packet.md)).
+
 **A message.** The receiver assembles one message at a time, because a pass sends whole messages in order. A message counts in `messages_complete` when every fragment of it arrives. It counts in `messages_incomplete` when a fragment of a later message arrives first, or when the pass ends with a fragment missing ([`2026-11-13-the-receiving-loop-of-a-pass.md`](./adr/2026-11-13-the-receiving-loop-of-a-pass.md)).
 
 **The assembly.** The assembly holds one message index and the fragments of that message that arrived, so it needs no table and no heap. A packet that passed every check and that repeats no position states its message as its position divided by the packets of one message, which the receiver armed at `cell`. A packet of the message that the assembly holds raises the fragments of it. A packet of a later message closes the message that the assembly holds, counts every message between the two in `messages_incomplete`, and opens the later one. A packet of a message that already closed reaches no message, because the assembly holds one message at a time. A packet that repeats a position raises `duplicates` and no fragment, so a repeated fragment completes no message.
@@ -322,6 +326,8 @@ A result counts as reproduced when a verification pair of two runs passes. Both 
 A pass shows that the declared geometry is enough to rebuild the result on the same bench. It does not show that the result holds on other hardware or at another site. A failed pair is published as a log entry in the same form as any other entry ([`2026-10-01-reproducibility-verification.md`](./adr/2026-10-01-reproducibility-verification.md)).
 
 The `run` section of each record links to the other run of the pair ([thinkbook section 9](./fortunelabs_bolis_thinkbook.md#9-run-record-and-origin-labels)).
+
+The user states both links with `--run-id` and `--pair` of section 4. The two runs of a pair state crossed values, so both run IDs are chosen before the first run starts, and each record carries the link when the host writes it rather than through a later edit. The host does not check that a pair ID names a record it can read, because the second run of a pair starts on a later calendar day and its record can sit in another directory ([`2026-12-04-the-stated-run-id-and-the-pair-link.md`](./adr/2026-12-04-the-stated-run-id-and-the-pair-link.md)).
 
 A report states that the run belongs to a pair, and it states no verdict on the pair. Section 8 holds that statement ([`2026-11-18-the-verification-pair-in-a-report.md`](./adr/2026-11-18-the-verification-pair-in-a-report.md)).
 

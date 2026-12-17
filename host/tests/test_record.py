@@ -29,6 +29,7 @@ from bolis.record import (
     measured,
     prepare_directory,
     record_path,
+    resolve_run_id,
     validate_record,
     wilson_interval,
     write_record,
@@ -49,6 +50,9 @@ LOW_BOUND_OF_TOTAL_LOSS = 0.99
 
 # The run ID that the scripted draw reaches once the taken one repeats.
 FREE_RUN_ID = 9
+
+# A run ID that a bench session stated, as the first session did.
+STATED_RUN_ID = 20261204
 
 
 def test_the_writer_states_the_version_of_the_format() -> None:
@@ -203,6 +207,39 @@ def test_a_draw_that_never_frees_raises(tmp_path: Path) -> None:
 
     with pytest.raises(BolisRecordError, match="draws of a run ID"):
         draw_run_id(tmp_path, AlwaysTaken())
+
+
+def test_a_stated_run_id_reaches_the_run_unchanged(tmp_path: Path) -> None:
+    """A run that states an ID uses that value rather than a draw."""
+    assert resolve_run_id(tmp_path, STATED_RUN_ID) == STATED_RUN_ID
+
+
+def test_a_run_that_states_no_id_draws_one(tmp_path: Path) -> None:
+    """The draw stays the behavior of a run that states no ID."""
+
+    class OneValue(random.Random):
+        """Draws one free value."""
+
+        def getrandbits(self, k: int) -> int:
+            """Returns the free value."""
+            return FREE_RUN_ID
+
+    assert resolve_run_id(tmp_path, None, OneValue()) == FREE_RUN_ID
+
+
+def test_a_stated_run_id_that_a_record_names_raises(tmp_path: Path) -> None:
+    """The uniqueness check covers a stated value and a drawn value alike."""
+    (tmp_path / f"bolis-{STATED_RUN_ID}.json").write_text("{}", encoding="utf-8")
+
+    with pytest.raises(BolisRecordError, match="already names a record"):
+        resolve_run_id(tmp_path, STATED_RUN_ID)
+
+
+@pytest.mark.parametrize("stated", [-1, RUN_ID_MAX + 1])
+def test_a_stated_run_id_outside_the_range_raises(tmp_path: Path, stated: int) -> None:
+    """A run ID holds an unsigned integer of 32 bits."""
+    with pytest.raises(BolisRecordError, match="A run ID holds"):
+        resolve_run_id(tmp_path, stated)
 
 
 def test_a_directory_that_is_absent_stops_the_run(tmp_path: Path) -> None:

@@ -310,6 +310,45 @@ def draw_run_id(directory: Path, rng: random.Random | None = None) -> int:
     )
 
 
+def resolve_run_id(
+    directory: Path, stated: int | None = None, rng: random.Random | None = None
+) -> int:
+    """Returns the run ID of one run, from the user or from a draw.
+
+    A run that states no ID draws one. A run that states an ID uses that
+    value, and the uniqueness check of the directory covers a stated value and
+    a drawn value alike (record
+    docs/adr/2026-12-04-the-stated-run-id-and-the-pair-link.md).
+
+    Args:
+        directory: The directory that the host writes into.
+        stated: The run ID that the user stated, 0 to RUN_ID_MAX, or None to
+            draw one.
+        rng: The generator to draw from. None draws from the module generator.
+
+    Returns:
+        The run ID of this run, 0 to RUN_ID_MAX.
+
+    Raises:
+        BolisRecordError: The stated value sits outside 0 to RUN_ID_MAX, a
+            record of the directory already names it, the host cannot read the
+            directory, or every draw collided.
+    """
+    if stated is None:
+        return draw_run_id(directory, rng)
+    if not 0 <= stated <= RUN_ID_MAX:
+        raise BolisRecordError(
+            f"the run ID is {stated}. A run ID holds 0 to {RUN_ID_MAX}."
+        )
+    if stated in existing_run_ids(directory):
+        raise BolisRecordError(
+            f"the run ID {stated} already names a record in {directory}. Two "
+            f"records of one directory that share an ID overwrite each other, "
+            f"so state another ID or write into another directory."
+        )
+    return stated
+
+
 def record_path(directory: Path, run_id: int) -> Path:
     """Returns the file that one run writes.
 
