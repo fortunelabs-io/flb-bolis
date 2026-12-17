@@ -49,6 +49,10 @@ BASE_PAYLOAD = 128
 
 RECORD_NAME = f"bolis-{EXAMPLE_RUN_ID}.json"
 
+# The run ID of the other run of a verification pair. The report links to
+# no file of that run, so this value reaches the page as text alone.
+PAIR_RUN_ID = 20261205
+
 # Two swept channels of the default plan, away from the baseline channel.
 SWEPT_CHANNEL_LOW = 6
 SWEPT_CHANNEL_HIGH = 11
@@ -266,6 +270,64 @@ def test_the_report_states_the_claim_limit_and_the_three_limits() -> None:
     assert CLAIM_LIMIT in page
     for limit in LIMITS:
         assert limit in page
+
+
+def test_a_run_of_no_pair_says_so_rather_than_staying_silent() -> None:
+    """A null field prints a sentence, so silence cannot read as a pair."""
+    document = record()
+    document["run"]["verification_pair_run_id"] = None
+
+    page = render(document, RECORD_NAME)
+
+    assert "belongs to no verification pair" in page
+
+
+def test_a_run_of_a_pair_states_the_other_run() -> None:
+    """A reader of a report alone learns which run completes the result."""
+    document = record()
+    document["run"]["verification_pair_run_id"] = PAIR_RUN_ID
+
+    page = render(document, RECORD_NAME)
+
+    assert "belongs to a verification pair with run" in page
+    assert str(PAIR_RUN_ID) in page
+
+
+def test_the_pair_run_id_links_to_the_key_of_this_record() -> None:
+    """The ID links to this record, and to no file of the other run."""
+    document = record()
+    document["run"]["verification_pair_run_id"] = PAIR_RUN_ID
+
+    page = render(document, RECORD_NAME)
+
+    assert f'href="{RECORD_NAME}#/run/verification_pair_run_id"' in page
+    assert f"bolis-{PAIR_RUN_ID}.json" not in page
+    assert f"bolis-{PAIR_RUN_ID}.html" not in page
+
+
+def test_the_pair_run_id_carries_no_origin_label() -> None:
+    """A run ID names a run rather than stating a quantity of it."""
+    document = record()
+    document["run"]["verification_pair_run_id"] = PAIR_RUN_ID
+
+    page = render(document, RECORD_NAME)
+    statement = page.split("belongs to a verification pair")[1].split("</p>")[0]
+
+    assert "lbl" not in statement
+    for label in ("measured", "configured", "derived", "declared"):
+        assert f"[{label}]" not in statement
+
+
+def test_the_report_states_no_verdict_on_the_pair() -> None:
+    """The pass test reads both runs, and the builder reads one record."""
+    document = record()
+    document["run"]["verification_pair_run_id"] = PAIR_RUN_ID
+
+    page = render(document, RECORD_NAME)
+
+    assert "no verdict on the pair" in page
+    assert "passed" not in page
+    assert "reproduced" not in page
 
 
 def test_the_report_states_the_legend_of_the_four_labels() -> None:

@@ -192,6 +192,10 @@ def render_mockup() -> str:
         "<p>A report names here the variables that moved loss, with the two "
         "cells of each one and their values.</p>"
         f'<h2>Coverage and limits</h2><ul class="limits">{limits}</ul>'
+        # The placeholder carries no link, because no run produced this page.
+        # The banner below states the pair a second time, with its pass test.
+        "<p>This run belongs to a verification pair with run "
+        "&lt;run id&gt;.</p>"
         f'<h2>Origin labels</h2><dl class="legend">{legend}</dl>'
         "<p>This page links to no record.</p>"
         f'<div class="mockup"><strong>What replaces this page</strong>'
