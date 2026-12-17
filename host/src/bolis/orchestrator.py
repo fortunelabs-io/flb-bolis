@@ -558,6 +558,7 @@ def build_run(  # noqa: PLR0913
     plan_name: str,
     seed: int,
     stopped_reason: str | None = None,
+    pair_run_id: int | None = None,
 ) -> dict[str, Any]:
     """Builds the run section of a run record.
 
@@ -570,6 +571,10 @@ def build_run(  # noqa: PLR0913
         plan_name: The plan, default or grid.
         seed: The shuffle seed of this run.
         stopped_reason: Why the run stopped early, or None when it completed.
+        pair_run_id: The run ID of the other run of the verification pair, or
+            None when this run belongs to no pair. Both records of a pair
+            carry the link (record
+            docs/adr/2026-12-04-the-stated-run-id-and-the-pair-link.md).
 
     Returns:
         The run section.
@@ -582,7 +587,7 @@ def build_run(  # noqa: PLR0913
         "mode": mode,
         "plan": plan_name,
         "seed": configured(seed),
-        "verification_pair_run_id": None,
+        "verification_pair_run_id": pair_run_id,
         "status": "complete" if stopped_reason is None else "stopped",
     }
     if stopped_reason is not None:

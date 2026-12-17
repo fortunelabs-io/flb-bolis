@@ -1,7 +1,7 @@
 # The stated run ID and the pair link of a run
 
 Date: 2026-12-04
-Status: Proposed
+Status: Accepted
 
 ## Context
 
