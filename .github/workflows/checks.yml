@@ -86,7 +86,9 @@ jobs:
             exit 0
           fi
 
-          git fetch --no-tags --depth=0 origin "${BOL_BASE_REF}"
+          # The checkout step takes the full history, so this fetch states no depth. Git
+          # rejects a depth of 0, which failed the job before the first comparison ran.
+          git fetch --no-tags origin "${BOL_BASE_REF}"
           # The three-dot form lists what this branch changed and omits what the base
           # branch changed after the branch point.
           git diff --name-only "origin/${BOL_BASE_REF}...HEAD" > changed.txt
