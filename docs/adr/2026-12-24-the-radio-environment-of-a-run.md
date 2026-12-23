@@ -1,7 +1,7 @@
 # The radio environment of a run
 
 Date: 2026-12-24
-Status: Proposed
+Status: Accepted
 
 ## Context
 
