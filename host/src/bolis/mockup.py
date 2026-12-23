@@ -33,6 +33,7 @@ from bolis.report import (
     CLAIM_LIMIT,
     LABEL_LEGEND,
     LIMITS,
+    SHADED_RANGE,
     VARIABLE_TITLES,
 )
 
@@ -45,14 +46,16 @@ MOCKUP_NOTICE = (
     "This page is a mockup. Every value below is a placeholder beside its origin label."
 )
 
-# What replaces the mockup, from specification section 6 and decision record
-# 2026-10-01-reproducibility-verification.md.
+# What replaces the mockup, from specification section 6 and decision records
+# 2026-10-01-reproducibility-verification.md and
+# 2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md.
 MOCKUP_REPLACEMENT = (
     "The repository shows this page until a verification pair passes. A pair is "
     "two runs on one bench and one declared geometry, with both nodes removed "
     "and placed again between them, and the second run on a later calendar day. "
-    "The pair passes when the baseline loss intervals of the two runs overlap "
-    "and the lists of variables that moved loss are identical."
+    "The pair passes when each run holds every valid visit that the rule for "
+    "moved loss needs, the baseline loss intervals of the two runs overlap, and "
+    "the lists of variables that moved loss are identical."
 )
 
 # The rows of the test condition table, in the order a report states them.
@@ -183,14 +186,18 @@ def render_mockup() -> str:
         f"<h2>Test condition</h2><table>{condition}</table>"
         f"<h2>Declared geometry</h2><table>{declared}</table>"
         "<h2>Loss by variable</h2>"
-        "<p>The shaded range is the drift band.</p>"
+        f"<p>{SHADED_RANGE}</p>"
         f"{charts}"
         "<h2>What moved loss</h2>"
         "<p>The drift band is "
         f"{placeholder('derived')} of &lt;loss quantity&gt;, from &lt;count&gt; "
         "baseline cells.</p>"
+        f"<p>The baseline loss interval runs from {placeholder('derived')} to "
+        f"{placeholder('derived')}. It drops &lt;count&gt; of those cells at each "
+        "end.</p>"
+        "<p>A report names here each condition with too few valid visits.</p>"
         "<p>A report names here the variables that moved loss, with the two "
-        "cells of each one and their values.</p>"
+        "conditions of each one and the value of every visit.</p>"
         f'<h2>Coverage and limits</h2><ul class="limits">{limits}</ul>'
         # The placeholder carries no link, because no run produced this page.
         # The banner below states the pair a second time, with its pass test.
