@@ -1,7 +1,7 @@
 # The repeat of a swept cell and the drift band
 
 Date: 2026-12-24
-Status: Accepted
+Status: Proposed
 
 ## Context
 
