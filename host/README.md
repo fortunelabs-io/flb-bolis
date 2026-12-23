@@ -43,3 +43,11 @@ pytest
 The first port takes the sender role. `--facts` selects the facts to run, such as `--facts 1,3`, which skips the pass of fact 2 that crosses 78,000 frames and takes about two and a half minutes. `--channel`, `--power`, `--payload`, and `--frames` set the condition of each cell.
 
 The script writes no evidence file. A number carries `[measured]` only when a file in [`evidence/`](../evidence/) states its provenance, and a person writes that file ([`evidence/README.md`](../evidence/README.md)). No output of the script holds a MAC address.
+
+`tools/moved_loss_simulation.py` compares options for the rule for moved loss on a simulated bench, and it produces the table of [`2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md`](../docs/adr/2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md). It needs no node and it reads no run record. It is a model, so no number that it prints is a measurement of a link.
+
+```
+.venv/bin/python tools/moved_loss_simulation.py
+```
+
+`--runs` and `--seed` set the size and the seed of the simulation. The defaults produce the table of the record.
