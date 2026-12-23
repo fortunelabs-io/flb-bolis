@@ -33,7 +33,7 @@ pytest
 
 `tools/` holds the scripts that a developer runs against a bench. The packaging scope of `pyproject.toml` is `src`, so no wheel carries them. `ruff` reaches them because it runs over this whole directory, and `mypy` names them beside the package, so a script here meets the same standard as the package.
 
-`tools/bench_session.py` drives one bench spike session over the control line and writes its observations as JSON. The CLI offers `flash` and `run`, and a spike needs one command at a time with its own frame budget, so the script sends `hello`, `role`, `cell`, `go`, and `stats` in the order that [`docs/bench-spike.md`](../docs/bench-spike.md) section 3 states. It needs two flashed nodes on two serial ports.
+`tools/bench_session.py` drives one bench spike session over the control line and writes its observations as JSON. The CLI offers `flash`, `run`, and `pair`, and a spike needs one command at a time with its own frame budget, so the script sends `hello`, `role`, `cell`, `go`, and `stats` in the order that [`docs/bench-spike.md`](../docs/bench-spike.md) section 3 states. It needs two flashed nodes on two serial ports.
 
 ```
 .venv/bin/python tools/bench_session.py /dev/ttyUSB0 /dev/ttyUSB1 \

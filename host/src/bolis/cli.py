@@ -1,4 +1,4 @@
-"""The bolis flash and bolis run commands.
+"""The bolis flash, bolis run, and bolis pair commands.
 
 The command surface follows specification section 5 and thinkbook section 6:
 bolis flash <port> <port> writes the firmware image to both nodes, and bolis
@@ -14,6 +14,10 @@ bolis flash writes the image to both nodes through the esptool Python API,
 then reads the hello reply of each node over the control line transport. That
 reply is the check that proves what runs on a node
 (decision 2026-11-10-firmware-image-carriage.md).
+
+bolis pair reads the records of the two runs of a verification pair and prints
+the verdict of the pair (decision
+2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md). It opens no port.
 """
 
 import argparse
@@ -44,6 +48,11 @@ from bolis.sweep import (
     build_grid_plan,
     build_plan,
 )
+
+# The exit status of bolis pair for a pair that does not pass. It differs from
+# the status 1 of an error and from the status 2 of argparse, so a script tells
+# a failed pair from a pair that has no verdict.
+EXIT_PAIR_NOT_PASSED = 3
 
 MODE_CHOICES = ("broadcast", "unicast")
 DEFAULT_MODE = "broadcast"
@@ -428,6 +437,12 @@ def build_parser() -> argparse.ArgumentParser:
             ),
         )
 
+    pair_parser = subparsers.add_parser(
+        "pair", help="Print the verdict of a verification pair from its two records."
+    )
+    pair_parser.add_argument("record", help="The run record of one run of the pair.")
+    pair_parser.add_argument("other_record", help="The run record of the other run.")
+
     return parser
 
 
@@ -773,6 +788,20 @@ def _run_run(parsed: argparse.Namespace) -> int:
     return 0
 
 
+def _run_pair(parsed: argparse.Namespace) -> int:
+    # The flash command and the run command read no pair, so the import sits
+    # here beside the imports of the other commands.
+    from bolis.pair import format_verdict, judge_pair  # noqa: PLC0415
+    from bolis.record import read_record  # noqa: PLC0415
+
+    verdict = judge_pair(
+        read_record(Path(cast(str, parsed.record))),
+        read_record(Path(cast(str, parsed.other_record))),
+    )
+    print(format_verdict(verdict))
+    return 0 if verdict.passed else EXIT_PAIR_NOT_PASSED
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Parses the command line, runs the chosen command, and returns the exit status.
 
@@ -780,14 +809,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: The argument vector to parse. None reads sys.argv.
 
     Returns:
-        0 on success. A non-zero status when validation fails or the chosen
-        command is not implemented yet.
+        0 on success. EXIT_PAIR_NOT_PASSED when bolis pair reads a pair that
+        does not pass. Another non-zero status when a command fails.
     """
     parser = build_parser()
     parsed = parser.parse_args(argv)
     handlers: dict[str, Callable[[argparse.Namespace], int]] = {
         "flash": _run_flash,
         "run": _run_run,
+        "pair": _run_pair,
     }
     try:
         return handlers[parsed.command](parsed)
