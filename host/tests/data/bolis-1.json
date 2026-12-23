@@ -1,0 +1,6733 @@
+{
+  "record_version": 1,
+  "run": {
+    "run_id": 1,
+    "started_at": "2026-12-21T02:14:10Z",
+    "ended_at": "2026-12-21T02:18:36Z",
+    "bolis_version": "0.1.0",
+    "mode": "broadcast",
+    "plan": "default",
+    "seed": {
+      "value": 4061014907,
+      "label": "configured"
+    },
+    "verification_pair_run_id": 2,
+    "status": "complete"
+  },
+  "firmware": {
+    "firmware_path": "source",
+    "elf_sha256": "f8360d1654b2ec9d4a516670e608a8ad16e2cfd5ab893a1c45a577b894604322",
+    "idf_version": "v5.5.4",
+    "espnow_version": {
+      "value": 2,
+      "label": "measured"
+    },
+    "payload_limit_bytes": {
+      "value": 1470,
+      "label": "measured"
+    }
+  },
+  "nodes": [
+    {
+      "role": "sender",
+      "chip": "esp32s3",
+      "chip_revision": {
+        "value": 2,
+        "label": "measured"
+      }
+    },
+    {
+      "role": "receiver",
+      "chip": "esp32s3",
+      "chip_revision": {
+        "value": 2,
+        "label": "measured"
+      }
+    }
+  ],
+  "setup": {
+    "country_code": "01",
+    "phy_rate_mbps": {
+      "value": 1,
+      "label": "configured"
+    },
+    "power_save": "none",
+    "bluetooth_controller": "disabled",
+    "payload_list_bytes": {
+      "value": [
+        14,
+        250,
+        251,
+        1469,
+        1470,
+        1471,
+        2940,
+        2941
+      ],
+      "label": "configured"
+    },
+    "baseline_source": "fallback",
+    "baseline": {
+      "channel": {
+        "value": 1,
+        "label": "configured"
+      },
+      "power_set_value": {
+        "value": 44,
+        "label": "configured"
+      },
+      "payload_bytes": {
+        "value": 128,
+        "label": "configured"
+      }
+    }
+  },
+  "declared": {
+    "distance": {
+      "value": "20 cm",
+      "label": "declared"
+    },
+    "orientation": {
+      "value": "flat on the desk",
+      "label": "declared"
+    },
+    "antenna": {
+      "value": "PCB antenna",
+      "label": "declared"
+    },
+    "enclosure": {
+      "value": "none",
+      "label": "declared"
+    },
+    "surroundings": {
+      "value": "a packed desk, with a clear line of sight between the two nodes",
+      "label": "declared"
+    }
+  },
+  "cells": [
+    {
+      "cell_id": 0,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 7,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 7,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1976,
+            24,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -40,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -36.4,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -33,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 1,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 11,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 11,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1766,
+            178,
+            48,
+            4,
+            4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -39,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -35.5,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -32,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 2,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 8,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 8,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1974,
+            23,
+            3,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -41,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.7,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -35,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 3,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 66,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 66,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1812,
+            156,
+            32,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -37,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -30.4,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -29,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 4,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 1469,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 1469,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1872,
+            127,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -43,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -36.8,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -32,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 5,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1791,
+            160,
+            46,
+            3,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.1,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 6,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 56,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 56,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1796,
+            165,
+            39,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -39,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -34.2,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -30,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 7,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 2,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 2,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1396,
+            370,
+            188,
+            41,
+            5,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -36.8,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 8,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 3,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 3,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1813,
+            133,
+            54,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -41,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -36.7,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -33,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 9,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 80,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 80,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1606,
+            297,
+            96,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -31,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -25.9,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -25,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 10,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 2940,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 2940,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 1000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1907,
+            93,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 1000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -43,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.2,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -33,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": -2.168404344971009e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0038268985863905225,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 11,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1608,
+            231,
+            64,
+            93,
+            4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 1999,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 1999,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 1,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -36.8,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -32,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0005,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 8.826546015058292e-05,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0028269350227618393,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0005,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 8.826546015058292e-05,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0028269350227618393,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 12,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 5,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 5,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1728,
+            241,
+            31,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 1995,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 1995,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 5,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -44,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.2,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            5,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0025,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 0.001068292969105719,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.005839239043404651,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0025,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 0.001068292969105719,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.005839239043404651,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 13,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 9,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 9,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1994,
+            6,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -41,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.6,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -35,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 14,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 28,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 28,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1830,
+            134,
+            36,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -47,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -45.0,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -40,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 15,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 1470,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 1470,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1941,
+            59,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 1998,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 1998,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 2,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -36.9,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -33,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.001,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 0.000274273176083379,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0036390101892285302,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.001,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 0.000274273176083379,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0036390101892285302,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 16,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 52,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 52,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1835,
+            119,
+            44,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -41,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -35.2,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -33,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 17,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1849,
+            117,
+            34,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -36.4,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 18,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 6,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 6,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1780,
+            167,
+            47,
+            6,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.5,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 19,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 72,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 72,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1819,
+            138,
+            43,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -35,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -28.2,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -27,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 20,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 251,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 251,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1798,
+            99,
+            94,
+            9,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 1999,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 1999,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 1,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -45,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -36.8,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0005,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 8.826546015058292e-05,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0028269350227618393,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0005,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 8.826546015058292e-05,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0028269350227618393,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 21,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 10,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 10,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1902,
+            95,
+            3,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -40,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -36.7,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 22,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 14,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 14,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            1910,
+            49,
+            34,
+            7,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.2,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 23,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1820,
+            130,
+            40,
+            6,
+            1,
+            3,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 1999,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 1999,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 1,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -43,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -36.8,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -33,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0005,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 8.826546015058292e-05,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0028269350227618393,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0005,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 8.826546015058292e-05,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0028269350227618393,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 24,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 34,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 34,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1795,
+            137,
+            44,
+            24,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -48,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -42.9,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -37,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 25,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 60,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 60,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1854,
+            103,
+            43,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -38,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -33.2,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -31,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 26,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 20,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 20,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1709,
+            220,
+            27,
+            42,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -49,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -47.0,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -41,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 27,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 8,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 8,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1611,
+            287,
+            31,
+            71,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 1960,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 1960,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 40,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -52,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -49.2,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -43,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            29,
+            4,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.02,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 0.014721643767243237,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.02711878912924918,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.02,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 0.014721643767243237,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.02711878912924918,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 28,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 1471,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 1471,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 1000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1872,
+            102,
+            26,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 1000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.3,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": -2.168404344971009e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0038268985863905225,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 29,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1871,
+            100,
+            29,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.0,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 30,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1870,
+            109,
+            21,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.0,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 31,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 4,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 4,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1804,
+            186,
+            10,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 1983,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 1983,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 17,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.3,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            17,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0085,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 0.005313722640142794,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.013570803961161424,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0085,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 0.005313722640142794,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.013570803961161424,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 32,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1867,
+            106,
+            27,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.1,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 33,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 250,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 250,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1930,
+            64,
+            6,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -43,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.3,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -33,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 34,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 2941,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 2941,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 666,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 1998,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 1998,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 1998,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1984,
+            14,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 1998,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 666,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.2,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -33,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.001919032954455537,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.005735087220620516,
+          "label": "derived"
+        }
+      }
+    },
+    {
+      "cell_id": 35,
+      "pass": "broadcast",
+      "valid": true,
+      "condition": {
+        "channel": {
+          "value": 1,
+          "label": "configured"
+        },
+        "power_set_value": {
+          "value": 44,
+          "label": "configured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "configured"
+        },
+        "frames": {
+          "value": 2000,
+          "label": "configured"
+        }
+      },
+      "read_back": {
+        "channel": {
+          "value": 1,
+          "label": "measured"
+        },
+        "payload_bytes": {
+          "value": 128,
+          "label": "measured"
+        },
+        "power_set_value_read_back": {
+          "value": 44,
+          "label": "measured"
+        }
+      },
+      "sender": {
+        "messages_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "packets_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_ok": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "callback_failed": {
+          "value": 0,
+          "label": "measured"
+        },
+        "no_mem_events": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "frames_sent": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "send_to_callback_us_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1882,
+            96,
+            22,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        },
+        "send_errors": []
+      },
+      "receiver": {
+        "packets_received": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "duplicates": {
+          "value": 0,
+          "label": "measured"
+        },
+        "foreign_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "messages_complete": {
+          "value": 2000,
+          "label": "measured"
+        },
+        "messages_incomplete": {
+          "value": 0,
+          "label": "measured"
+        },
+        "corrupt_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "dropped_packets": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rejected_lines": {
+          "value": 0,
+          "label": "measured"
+        },
+        "rssi_min_dbm": {
+          "value": -42,
+          "label": "measured"
+        },
+        "rssi_mean_dbm": {
+          "value": -37.0,
+          "label": "measured"
+        },
+        "rssi_max_dbm": {
+          "value": -34,
+          "label": "measured"
+        },
+        "loss_run_length_histogram": {
+          "value": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "label": "measured"
+        }
+      },
+      "first_attempt_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      },
+      "message_loss": {
+        "ratio": {
+          "value": 0.0,
+          "label": "derived"
+        },
+        "wilson_interval_low": {
+          "value": 1.0842021724855044e-19,
+          "label": "derived"
+        },
+        "wilson_interval_high": {
+          "value": 0.0019171176005129348,
+          "label": "derived"
+        }
+      }
+    }
+  ]
+}

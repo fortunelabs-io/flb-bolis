@@ -70,6 +70,8 @@ A user who needs a specific ESP-IDF version or sdkconfig replaces step 3 with a 
 
 `--run-id` states the run ID of the run, and `--pair` states the run ID of the other run of a verification pair. Each one takes an unsigned integer of 32 bits. A run that states no `--run-id` draws one, and a run that states no `--pair` writes `null` into `verification_pair_run_id`. The host refuses a stated run ID that a record of the output directory already names, a value outside 0 to 4294967295 in either option, and a `--pair` equal to the run ID of the same run ([`2026-12-04-the-stated-run-id-and-the-pair-link.md`](./adr/2026-12-04-the-stated-run-id-and-the-pair-link.md)).
 
+`bolis pair <record> <record>` reads the run records of the two runs of a verification pair and prints the verdict that section 9 defines. It opens no port and writes no file. It exits with status 0 for a pair that passes, with status 3 for a pair that does not pass, and with status 1 when the two records have no verdict.
+
 ## 5. The firmware
 
 ### 5.1 Radio ownership and the start contract
@@ -331,6 +333,18 @@ A result counts as reproduced when a verification pair of two runs passes. Both 
 - The lists of variables that moved loss are identical.
 
 A pair that misses the first condition does not pass, so two empty lists count as identical only when both runs could name a variable. A run with a pass that has no baseline loss interval does not pass either. Overlapping intervals are a weak test of equality, so the identical list carries most of the test ([`2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md`](./adr/2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md), [`2026-10-01-reproducibility-verification.md`](./adr/2026-10-01-reproducibility-verification.md), [specification section 6](./fortunelabs_bolis_spec.md#6-report-contents)).
+
+**The command.** `bolis pair` of section 4 computes this test, so two readers of one pair get one verdict. It takes the intervals, the visits, and the lists from the functions of the report builder, so a verdict and a report state the same values for one record. It prints the verdict, the result of each condition, the two baseline loss intervals, and the two lists. The swept conditions come from the default plan at the baseline and the payload list of the record. A condition that a stopped run never reached therefore counts as zero visits. When the first condition fails, the command prints both lists and does not compare them.
+
+The start time decides which run is the first one, so the order of the two arguments changes nothing. The command gives no verdict, and states the reason, for these inputs:
+
+- A record that does not name the other record as the other run of its pair.
+- Two runs with different baselines, different payload lists, or different declared geometry, or two runs that declare no geometry.
+- Two runs that started on one calendar day. The command reads the day in UTC, as the record states it, so the time zone of a reader does not change the verdict.
+- A grid run, because the pass test names the default plan.
+- A unicast run, because no record decides how a pair of unicast runs combines its two passes ([`2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md`](./adr/2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md)).
+
+No record states whether both nodes were removed and placed again, so the command prints that it does not check this.
 
 A pass shows that the declared geometry is enough to rebuild the result on the same bench. It does not show that the result holds on other hardware or at another site. A failed pair is published as a log entry in the same form as any other entry ([`2026-10-01-reproducibility-verification.md`](./adr/2026-10-01-reproducibility-verification.md)).
 

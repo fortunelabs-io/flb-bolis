@@ -248,6 +248,37 @@ def validate_record(document: Mapping[str, Any]) -> None:
         )
 
 
+def read_record(path: Path) -> dict[str, Any]:
+    """Reads one run record and checks it against the schema of the format.
+
+    Args:
+        path: The file of the record.
+
+    Returns:
+        The record.
+
+    Raises:
+        BolisRecordError: The host cannot read the file, the file holds no
+            JSON object, or the record does not meet the schema.
+    """
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise BolisRecordError(
+            f"the host cannot read the record {path}. The system reported: {error}"
+        ) from error
+    # A decoding error and a JSON error are both a ValueError.
+    except ValueError as error:
+        raise BolisRecordError(f"the file {path} holds no JSON: {error}") from error
+    if not isinstance(document, dict):
+        raise BolisRecordError(f"the file {path} holds no JSON object.")
+    try:
+        validate_record(document)
+    except BolisRecordError as error:
+        raise BolisRecordError(f"{path}: {error}") from error
+    return document
+
+
 def existing_run_ids(directory: Path) -> set[int]:
     """Returns the run ID of every record that the directory holds.
 
