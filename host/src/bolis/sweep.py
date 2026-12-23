@@ -3,10 +3,12 @@
 Builds the ordered sequence of cells that one pass of a run visits: the
 default plan varies one variable at a time around a baseline, and the grid
 plan visits every combination (thinkbook section 8). Both plans shuffle
-their cells with a recorded seed, and the default plan repeats the baseline
-cell after every BASELINE_REPEAT_INTERVAL cells to track drift. This module
-computes a plan only. It makes no serial access and no network access, and
-it writes no run record.
+their cells with a recorded seed. The default plan visits each condition in
+VISITS_PER_CONDITION rounds, each in its own order (decision
+2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md), and it repeats
+the baseline cell after every BASELINE_REPEAT_INTERVAL cells to track drift.
+This module computes a plan only. It makes no serial access and no network
+access, and it writes no run record.
 """
 
 import random
@@ -51,6 +53,12 @@ FALLBACK_PAYLOAD_BYTES = 128
 # The baseline cell repeats after every 5 cells, to measure drift (decision
 # 4, thinkbook section 8).
 BASELINE_REPEAT_INTERVAL = 5
+
+# The rounds of the default plan. Each round visits every swept condition once,
+# so one window of the run order cannot reach every visit of a condition unless
+# it outlasts a round (decision
+# 2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md).
+VISITS_PER_CONDITION = 3
 
 # Frames that one pass sends per cell, at 1 Mbps (decision 2, thinkbook
 # section 8, citing section 3.7).
@@ -280,6 +288,31 @@ def _with_baseline_repeats(
     return tuple(result)
 
 
+def build_round(
+    baseline: Baseline, payload_limit_bytes: int, generator: random.Random
+) -> tuple[Cell, ...]:
+    """Builds one round of the default plan.
+
+    A round holds every swept condition once, in an order that the generator
+    draws, and the baseline cell after every BASELINE_REPEAT_INTERVAL cells.
+
+    Args:
+        baseline: The baseline that the round varies around.
+        payload_limit_bytes: The packet payload limit L: 250 or 1470.
+        generator: The source of the order. The round advances it, so the next
+            round of one generator has its own order.
+
+    Returns:
+        The 36 cells of the round: 30 swept cells and 6 baseline repeats.
+
+    Raises:
+        BolisSweepError: payload_limit_bytes is neither 250 nor 1470.
+    """
+    swept = _swept_cells(baseline, payload_limit_bytes)
+    generator.shuffle(swept)
+    return _with_baseline_repeats(swept, baseline)
+
+
 def build_plan(
     user_baseline: Baseline | None, payload_limit_bytes: int, seed: int
 ) -> CellPlan:
@@ -287,9 +320,9 @@ def build_plan(
 
     Varies the channel, then the transmit power, then the payload, one at a
     time around the baseline, holding the other two variables at the
-    baseline. Shuffles the combined list with the given seed, then repeats
-    the baseline cell after every BASELINE_REPEAT_INTERVAL cells to form the
-    drift band.
+    baseline. Visits every condition once in each of VISITS_PER_CONDITION
+    rounds. One generator with the given seed draws the order of each round,
+    so the seed reproduces every order.
 
     Args:
         user_baseline: The user's channel, power, and payload, or None to use
@@ -299,28 +332,29 @@ def build_plan(
             seed so the order is reproducible.
 
     Returns:
-        The cell plan, with about 36 cells for either payload limit: 11
-        channel cells, 11 power cells, and 8 payload cells, plus 6 baseline
-        repeats.
+        The cell plan, with 108 cells for either payload limit. Each of the
+        three rounds holds 11 channel cells, 11 power cells, 8 payload cells,
+        and 6 baseline repeats.
 
     Raises:
         BolisSweepError: payload_limit_bytes is neither 250 nor 1470, or
             user_baseline holds a value outside the swept range.
     """
     baseline, is_fallback_baseline = resolve_baseline(user_baseline)
-    swept = _swept_cells(baseline, payload_limit_bytes)
     # The seed makes the shuffle reproducible, so slow drift spreads across
     # all variables (decision 4). It is not a secret, so Bandit's S311 does
     # not apply.
-    random.Random(seed).shuffle(swept)  # noqa: S311
-    cells = _with_baseline_repeats(swept, baseline)
+    generator = random.Random(seed)  # noqa: S311
+    cells: list[Cell] = []
+    for _ in range(VISITS_PER_CONDITION):
+        cells.extend(build_round(baseline, payload_limit_bytes, generator))
     return CellPlan(
         baseline=baseline,
         is_fallback_baseline=is_fallback_baseline,
         payload_limit_bytes=payload_limit_bytes,
         seed=seed,
         frames_per_cell=FRAMES_PER_CELL,
-        cells=cells,
+        cells=tuple(cells),
     )
 
 

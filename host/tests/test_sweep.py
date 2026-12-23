@@ -13,9 +13,11 @@ from bolis.sweep import (
     validate_baseline,
 )
 
-# The literal values below come from thinkbook section 8 and decision
-# 2026-10-01-local-one-variable-sweep.md, not from bolis.sweep's own
-# constants, so a typo in the module cannot make its own test pass.
+# The literal values below come from thinkbook section 8, decision
+# 2026-10-01-local-one-variable-sweep.md, and decision
+# 2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md, not from
+# bolis.sweep's own constants, so a typo in the module cannot make its own test
+# pass.
 EXPECTED_CHANNELS = tuple(range(1, 12))
 EXPECTED_POWER_SET_VALUES = (8, 20, 28, 34, 44, 52, 56, 60, 66, 72, 80)
 EXPECTED_PAYLOAD_BYTES_V1 = (14, 128, 249, 250, 251, 499, 500, 501)
@@ -23,9 +25,13 @@ EXPECTED_PAYLOAD_BYTES_V2 = (14, 250, 251, 1469, 1470, 1471, 2940, 2941)
 PAYLOAD_LIMIT_BYTES_V1 = 250
 PAYLOAD_LIMIT_BYTES_V2 = 1470
 FALLBACK_BASELINE = Baseline(channel=1, power_set_value=44, payload_bytes=128)
-DEFAULT_PLAN_CELL_COUNT = 36
+DEFAULT_PLAN_CELL_COUNT = 108
+ROUND_COUNT = 3
+ROUND_CELL_COUNT = 36
+SWEPT_CELL_COUNT = 90
+BASELINE_REPEAT_COUNT = 18
 GRID_PLAN_CELL_COUNT = 968
-BASELINE_REPEAT_POSITIONS = (5, 11, 17, 23, 29, 35)
+BASELINE_REPEAT_POSITIONS = tuple(range(5, 108, 6))
 EXPECTED_FRAMES_PER_CELL = 2000
 PAYLOAD_MIN_BYTES = 14
 
@@ -116,11 +122,43 @@ def test_both_plans_state_the_frames_each_cell_sends() -> None:
     assert grid.frames_per_cell == EXPECTED_FRAMES_PER_CELL
 
 
-def test_build_plan_has_about_36_cells_for_either_payload_limit() -> None:
-    """The default plan has about 36 cells per pass, for both payload limits."""
+def test_build_plan_has_108_cells_for_either_payload_limit() -> None:
+    """The default plan holds 90 swept cells and 18 baseline repeats."""
     for payload_limit_bytes in (PAYLOAD_LIMIT_BYTES_V1, PAYLOAD_LIMIT_BYTES_V2):
         plan = build_plan(None, payload_limit_bytes, seed=1)
+        repeats = [cell for cell in plan.cells if cell.variable is Variable.BASELINE]
         assert len(plan.cells) == DEFAULT_PLAN_CELL_COUNT
+        assert len(repeats) == BASELINE_REPEAT_COUNT
+        assert len(plan.cells) - len(repeats) == SWEPT_CELL_COUNT
+
+
+def test_build_plan_visits_every_condition_once_in_each_round() -> None:
+    """Each round holds one visit of every swept condition, in its own order."""
+    plan = build_plan(None, PAYLOAD_LIMIT_BYTES_V2, seed=3)
+    rounds = [
+        [
+            cell
+            for cell in plan.cells[start : start + ROUND_CELL_COUNT]
+            if cell.variable is not Variable.BASELINE
+        ]
+        for start in range(0, DEFAULT_PLAN_CELL_COUNT, ROUND_CELL_COUNT)
+    ]
+
+    assert len(rounds) == ROUND_COUNT
+    for cells in rounds:
+        assert len(set(cells)) == len(cells)
+        assert set(cells) == set(rounds[0])
+    assert rounds[0] != rounds[1]
+    assert rounds[1] != rounds[2]
+    assert rounds[0] != rounds[2]
+
+
+def test_build_grid_plan_visits_each_cell_once_with_no_repeat() -> None:
+    """The grid keeps one visit per cell, and no cell repeats the baseline."""
+    plan = build_grid_plan(None, PAYLOAD_LIMIT_BYTES_V2, seed=1)
+    assert len(plan.cells) == GRID_PLAN_CELL_COUNT
+    assert len(set(plan.cells)) == GRID_PLAN_CELL_COUNT
+    assert all(cell.variable is Variable.GRID for cell in plan.cells)
 
 
 def test_build_plan_sweeps_every_channel_the_country_code_allows() -> None:

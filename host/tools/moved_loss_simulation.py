@@ -5,7 +5,7 @@ compares options for the rule, and this script produces its table. The script
 is a model and not a run. It reads no run record, it drives no node, and no
 number that it prints is a measurement of a link.
 
-The model takes the cell order from the default plan of the host package. Each
+The model takes the cell order from the rounds of the default plan. Each
 cell draws a background loss from the baseline repeats of run 2 of the
 verification pair of 2026-12-22. A burst raises the loss of the cells inside a
 window of the run order. The model copies the window of cells 4 to 11 of that
@@ -27,7 +27,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 
 from bolis.record import wilson_interval
-from bolis.sweep import Cell, Variable, build_plan
+from bolis.sweep import FALLBACK_BASELINE, Cell, Variable, build_round
 
 # The 7 lower baseline ratios of run 2
 # (evidence/2026-12-22-the-second-run-of-the-verification-pair.md).
@@ -272,13 +272,15 @@ def simulate_run(
     """
     cells: list[Cell] = []
     for _ in range(option.visits):
-        plan = build_plan(None, PAYLOAD_LIMIT_BYTES, generator.getrandbits(SEED_BITS))
-        cells.extend(plan.cells)
+        # The seed makes the order reproducible. It is not a secret, so Bandit's
+        # S311 does not apply.
+        order = random.Random(generator.getrandbits(SEED_BITS))  # noqa: S311
+        cells.extend(build_round(FALLBACK_BASELINE, PAYLOAD_LIMIT_BYTES, order))
     baseline = _condition(
         Cell(
-            plan.baseline.channel,
-            plan.baseline.power_set_value,
-            plan.baseline.payload_bytes,
+            FALLBACK_BASELINE.channel,
+            FALLBACK_BASELINE.power_set_value,
+            FALLBACK_BASELINE.payload_bytes,
             Variable.BASELINE,
         )
     )

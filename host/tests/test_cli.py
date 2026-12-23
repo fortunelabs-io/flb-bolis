@@ -45,7 +45,7 @@ EXPECTED_PAYLOAD_LIMIT_BYTES_V1 = 250
 EXPECTED_PAYLOAD_LIMIT_BYTES_V2 = 1470
 EXPECTED_PAYLOAD_BYTES_V1 = (14, 128, 249, 250, 251, 499, 500, 501)
 EXPECTED_PAYLOAD_BYTES_V2 = (14, 250, 251, 1469, 1470, 1471, 2940, 2941)
-EXPECTED_DEFAULT_PLAN_CELL_COUNT = 36
+EXPECTED_DEFAULT_PLAN_CELL_COUNT = 108
 EXPECTED_GRID_PLAN_CELL_COUNT = 968
 EXPECTED_FRAMES_PER_CELL = 2000
 EXPECTED_SEED_BITS = 32
@@ -688,8 +688,8 @@ def test_main_run_stops_when_the_two_nodes_differ_in_firmware(
     assert not list(tmp_path.glob("*.json"))
 
 
-def test_the_default_plan_carries_the_cell_count_of_the_thinkbook() -> None:
-    """The default plan holds 30 swept cells and 6 baseline repeats."""
+def test_the_default_plan_carries_the_cell_count_of_its_record() -> None:
+    """The default plan holds 90 swept cells and 18 baseline repeats."""
     plan = build_cell_plan(run_args(), seed=1)
     assert len(plan.cells) == EXPECTED_DEFAULT_PLAN_CELL_COUNT
     assert plan.frames_per_cell == EXPECTED_FRAMES_PER_CELL

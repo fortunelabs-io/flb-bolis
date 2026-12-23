@@ -11,11 +11,14 @@ decision 2026-11-16-the-drift-band-and-the-record-link-of-a-report.md).
 """
 
 import html
+import math
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from bolis import BolisError
+from bolis.sweep import VISITS_PER_CONDITION
 
 # The claim limit of specification section 4. Every report states it. The
 # sentence states the scope of a run. The three limits below state what the
@@ -68,13 +71,27 @@ QUANTITY_TITLES = {
 # drift repeat (thinkbook section 8).
 BASELINE = "baseline"
 
+# The name of the grid plan in the run section. That plan visits each condition
+# once and names no variable.
+GRID_PLAN = "grid"
+
 # The bins of every histogram (decision 2026-11-11-control-line-command-fields.md).
 HISTOGRAM_BINS = 16
 
-# The baseline cells that a pass needs before its repeats state a spread. A
-# pass below this count has a drift band of 0 (decision
-# 2026-11-17-the-drift-band-of-a-unicast-pass.md).
-MINIMUM_BASELINE_CELLS = 2
+# The baseline loss interval drops one part in this many of the baseline cells
+# at each end (decision
+# 2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md).
+BASELINE_TRIM_DIVISOR = 4
+
+# Two shares of frames closer than this value are equal. A ratio is a count
+# over about 2000 packets, so two different ratios differ by far more, and a
+# rounding error of the subtraction stays far below it.
+RATIO_TOLERANCE = 1e-9
+
+# The sentence that explains the shaded range of every chart.
+SHADED_RANGE = (
+    "The shaded range is the baseline loss interval, and its width is the drift band."
+)
 
 # The geometry of one chart, in the units of its viewBox.
 _CHART_WIDTH = 640
@@ -299,12 +316,45 @@ def baseline_points(
     return points
 
 
-def baseline_ratios(
+@dataclass(frozen=True)
+class BaselineInterval:
+    """The baseline loss interval of one pass.
+
+    Attributes:
+        low_cell: The index in the record of the cell that states the lower
+            edge.
+        low: The lower edge, as a share of frames.
+        high_cell: The index in the record of the cell that states the upper
+            edge.
+        high: The upper edge, as a share of frames.
+        cell_count: The valid baseline cells of the pass, 1 or more.
+        dropped: The cells that the interval drops at each end, 0 or more.
+    """
+
+    low_cell: int
+    low: float
+    high_cell: int
+    high: float
+    cell_count: int
+    dropped: int
+
+    @property
+    def width(self) -> float:
+        """Returns the drift band of the pass, as a share of frames."""
+        return self.high - self.low
+
+
+def baseline_interval(
     cells: Sequence[Mapping[str, Any]],
     baseline: Mapping[str, Any],
     pass_name: str,
-) -> list[float]:
-    """Returns the loss ratios of the baseline repeats of one pass.
+) -> BaselineInterval | None:
+    """Returns the baseline loss interval of one pass.
+
+    The interval sorts the ratios of the valid baseline cells, drops one
+    quarter of them at each end, rounded down, and spans the ratios that
+    remain (decision
+    2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md).
 
     Args:
         cells: The cells section of the record.
@@ -312,10 +362,23 @@ def baseline_ratios(
         pass_name: The pass, broadcast or unicast.
 
     Returns:
-        One ratio per valid baseline cell of that pass that states the
-        quantity.
+        The interval, or None for a pass with no valid baseline cell.
     """
-    return [ratio for _index, ratio in baseline_points(cells, baseline, pass_name)]
+    points = baseline_points(cells, baseline, pass_name)
+    if not points:
+        return None
+    ordered = sorted(points, key=lambda point: point[1])
+    dropped = len(ordered) // BASELINE_TRIM_DIVISOR
+    low_cell, low = ordered[dropped]
+    high_cell, high = ordered[-1 - dropped]
+    return BaselineInterval(
+        low_cell=low_cell,
+        low=low,
+        high_cell=high_cell,
+        high=high,
+        cell_count=len(ordered),
+        dropped=dropped,
+    )
 
 
 def drift_band(
@@ -325,10 +388,9 @@ def drift_band(
 ) -> float:
     """Returns the drift band of one pass, as a width.
 
-    The band is the difference between the highest and the lowest ratio of the
-    loss quantity of that pass, across its valid baseline cells. A pass with
-    fewer than two such cells has a band of 0 (decision
-    2026-11-17-the-drift-band-of-a-unicast-pass.md).
+    The band is the width of the baseline loss interval of that pass. A pass
+    with fewer than two valid baseline cells has a band of 0 (decision
+    2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md).
 
     Args:
         cells: The cells section of the record.
@@ -338,10 +400,8 @@ def drift_band(
     Returns:
         The width of the band, as a share of frames.
     """
-    ratios = baseline_ratios(cells, baseline, pass_name)
-    if len(ratios) < MINIMUM_BASELINE_CELLS:
-        return 0.0
-    return max(ratios) - min(ratios)
+    interval = baseline_interval(cells, baseline, pass_name)
+    return 0.0 if interval is None else interval.width
 
 
 def _points(
@@ -372,6 +432,42 @@ def _points(
     return found
 
 
+def condition_visits(
+    cells: Sequence[Mapping[str, Any]],
+    baseline: Mapping[str, Any],
+    pass_name: str,
+    variable: str,
+) -> dict[float, list[dict[str, Any]]]:
+    """Groups the valid visits of each condition of one variable.
+
+    A condition that the pass visited and that holds no valid visit keeps its
+    key with an empty list, so a reader learns that the rule excludes it.
+
+    Args:
+        cells: The cells section of the record.
+        baseline: The baseline condition of the run.
+        pass_name: The pass, broadcast or unicast.
+        variable: One of VARIABLES.
+
+    Returns:
+        The valid visits of each value of the variable, in rising order of the
+        value. Each visit holds its index in the record, its value, its ratio,
+        and the two bounds of its Wilson interval.
+    """
+    values = sorted(
+        _value(cell["condition"][variable])
+        for cell in cells
+        if cell.get("pass") == pass_name
+        and cell_variable(cell["condition"], baseline) == variable
+    )
+    visits: dict[float, list[dict[str, Any]]] = {value: [] for value in values}
+    for point in _points(
+        cells, baseline, pass_name, variable, PASS_QUANTITY[pass_name]
+    ):
+        visits[point["x"]].append(point)
+    return visits
+
+
 def moved_loss(
     cells: Sequence[Mapping[str, Any]],
     baseline: Mapping[str, Any],
@@ -379,10 +475,14 @@ def moved_loss(
 ) -> list[dict[str, Any]]:
     """Names the variables that moved loss on one pass.
 
-    A variable moved loss when two of its valid cells hold Wilson intervals
-    that do not overlap and the difference between their ratios exceeds the
-    drift band of that pass. Both tests read the record and nothing else, so
-    two readers of one record name the same variables (thinkbook section 10).
+    The rule compares two conditions of one variable, and each one needs
+    VISITS_PER_CONDITION valid visits. A variable moved loss when every Wilson
+    interval of the lower condition lies below every one of the higher
+    condition, and the lowest ratio of the higher condition minus the highest
+    ratio of the lower condition exceeds the drift band of that pass. Both
+    tests read the record and nothing else, so two readers of one record name
+    the same variables (decision
+    2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md).
 
     Args:
         cells: The cells section of the record.
@@ -390,29 +490,41 @@ def moved_loss(
         pass_name: The pass, broadcast or unicast.
 
     Returns:
-        One entry per variable that moved loss, each naming the variable, the
-        two cells, and their ratios.
+        One entry per variable that moved loss. Each entry names the variable,
+        the visits of the lower and of the higher condition, and the
+        difference that the second test read. When several pairs of conditions
+        meet both tests, the entry holds the pair with the largest difference.
     """
     band = drift_band(cells, baseline, pass_name)
-    quantity = PASS_QUANTITY[pass_name]
     moved: list[dict[str, Any]] = []
 
     for variable in VARIABLES:
-        points = _points(cells, baseline, pass_name, variable, quantity)
+        conditions = [
+            visits
+            for visits in condition_visits(
+                cells, baseline, pass_name, variable
+            ).values()
+            if len(visits) >= VISITS_PER_CONDITION
+        ]
         best: dict[str, Any] | None = None
-        for low_point in points:
-            for high_point in points:
-                if low_point is high_point:
-                    continue
-                separated = low_point["high"] < high_point["low"]
-                difference = high_point["ratio"] - low_point["ratio"]
-                if not separated or difference <= band:
+        for lower in conditions:
+            for higher in conditions:
+                separated = max(visit["high"] for visit in lower) < min(
+                    visit["low"] for visit in higher
+                )
+                difference = min(visit["ratio"] for visit in higher) - max(
+                    visit["ratio"] for visit in lower
+                )
+                exceeds = difference > band and not math.isclose(
+                    difference, band, rel_tol=0.0, abs_tol=RATIO_TOLERANCE
+                )
+                if not separated or not exceeds:
                     continue
                 if best is None or difference > best["difference"]:
                     best = {
                         "variable": variable,
-                        "low": low_point,
-                        "high": high_point,
+                        "low": lower,
+                        "high": higher,
                         "difference": difference,
                     }
         if best is not None:
@@ -439,26 +551,29 @@ def _chart(
 
     Args:
         title: The heading of the horizontal axis.
-        points: The points of the loss quantity of this pass.
-        band_low: The lowest baseline ratio, which shades the drift band.
-        band_high: The highest baseline ratio.
+        points: The points of the loss quantity of this pass. The visits of one
+            condition share one horizontal position.
+        band_low: The lower edge of the baseline loss interval, which the chart
+            shades.
+        band_high: The upper edge of that interval.
         extra: A second series, such as the message loss of a payload chart.
 
     Returns:
         The chart as one SVG element.
     """
-    top = _axis_maximum(points, band_high)
+    top = _axis_maximum([*points, *extra], band_high)
     plot_width = _CHART_WIDTH - _CHART_LEFT - _CHART_RIGHT
     plot_height = _CHART_HEIGHT - _CHART_TOP - _CHART_BOTTOM
 
     def y_of(ratio: float) -> float:
         return _CHART_TOP + plot_height * (1.0 - (ratio / top))
 
-    def x_of(position: int, count: int) -> float:
-        if count <= 1:
-            return _CHART_LEFT + (plot_width / 2.0)
-        step = plot_width / float(count - 1)
-        return _CHART_LEFT + (step * position)
+    values = sorted({point["x"] for point in points})
+    step = plot_width / float(max(len(values) - 1, 1))
+    x_of = {
+        value: _CHART_LEFT + (step * position if len(values) > 1 else plot_width / 2.0)
+        for position, value in enumerate(values)
+    }
 
     parts: list[str] = [
         f'<svg class="chart" viewBox="0 0 {_CHART_WIDTH} {_CHART_HEIGHT}" '
@@ -485,21 +600,24 @@ def _chart(
         f'y="{_CHART_TOP + plot_height}" text-anchor="end">0</text>'
     )
 
-    count = len(points)
-    for position, point in enumerate(points):
-        x = x_of(position, count)
+    for value, x in x_of.items():
+        parts.append(
+            f'<text class="tick" x="{x:.1f}" '
+            f'y="{_CHART_TOP + plot_height + 16}" text-anchor="middle">'
+            f"{_text(_digits(value))}</text>"
+        )
+
+    for point in points:
+        x = x_of[point["x"]]
         parts.append(
             f'<line class="iv" x1="{x:.1f}" y1="{y_of(point["high"]):.1f}" '
             f'x2="{x:.1f}" y2="{y_of(point["low"]):.1f}"></line>'
             f'<circle class="pt" cx="{x:.1f}" cy="{y_of(point["ratio"]):.1f}" '
             f'r="3"></circle>'
-            f'<text class="tick" x="{x:.1f}" '
-            f'y="{_CHART_TOP + plot_height + 16}" text-anchor="middle">'
-            f"{_text(_digits(point['x']))}</text>"
         )
 
-    for position, point in enumerate(extra):
-        x = x_of(position, len(extra))
+    for point in extra:
+        x = x_of[point["x"]]
         parts.append(
             f'<rect class="msg" x="{x - 3:.1f}" '
             f'y="{y_of(point["ratio"]):.1f}" width="6" height="6"></rect>'
@@ -636,59 +754,128 @@ def _declared_rows(declared: Mapping[str, Any], record_name: str) -> str:
     return "".join(rows)
 
 
+def _short_conditions(
+    cells: Sequence[Mapping[str, Any]],
+    baseline: Mapping[str, Any],
+    pass_name: str,
+) -> str:
+    """Names each condition that the rule for moved loss excludes."""
+    items = []
+    for variable in VARIABLES:
+        short = [
+            f"{_text(_digits(value))} ({len(visits)})"
+            for value, visits in condition_visits(
+                cells, baseline, pass_name, variable
+            ).items()
+            if len(visits) < VISITS_PER_CONDITION
+        ]
+        if short:
+            items.append(
+                f"<li>{_text(VARIABLE_TITLES[variable])}: {', '.join(short)}.</li>"
+            )
+    if not items:
+        return ""
+    return (
+        f"<p>The rule excludes these conditions, because each one holds fewer than "
+        f"{VISITS_PER_CONDITION} valid visits. The count of valid visits sits in "
+        f"parentheses.</p><ul>" + "".join(items) + "</ul>"
+    )
+
+
+def _visits(
+    visits: Sequence[Mapping[str, Any]], quantity: str, record_name: str
+) -> str:
+    """Renders one condition with the ratio of each of its visits."""
+    shown = [
+        labelled(
+            {"value": visit["ratio"], "label": "derived"},
+            f"/cells/{visit['index']}/{quantity}/ratio/value",
+            record_name,
+        )
+        for visit in visits
+    ]
+    ratios = ", ".join(shown[:-1]) + f", and {shown[-1]}"
+    return f"{_text(_digits(visits[0]['x']))} states {ratios}"
+
+
 def _paragraph(
     cells: Sequence[Mapping[str, Any]],
     baseline: Mapping[str, Any],
     pass_name: str,
     record_name: str,
+    plan: str,
 ) -> str:
-    """Builds the paragraph that names the variables that moved loss."""
-    band = drift_band(cells, baseline, pass_name)
-    moved = moved_loss(cells, baseline, pass_name)
-    quantity = QUANTITY_TITLES[PASS_QUANTITY[pass_name]]
-    quantity_key = PASS_QUANTITY[pass_name]
-    points = baseline_points(cells, baseline, pass_name)
+    """Builds the paragraph that names the variables that moved loss.
 
-    lines = [
-        f"<h3>The {_text(pass_name)} pass</h3>",
-        f"<p>The drift band is {labelled_no_link(band, 'derived')} of "
-        f"{_text(quantity)}, from {len(points)} baseline cells.</p>",
-    ]
-    if points:
-        low_cell, low_ratio = min(points, key=lambda point: point[1])
-        high_cell, high_ratio = max(points, key=lambda point: point[1])
-        lowest = labelled(
-            {"value": low_ratio, "label": "derived"},
-            f"/cells/{low_cell}/{quantity_key}/ratio/value",
-            record_name,
+    Args:
+        cells: The cells section of the record.
+        baseline: The baseline condition of the run.
+        pass_name: The pass, broadcast or unicast.
+        record_name: The file name of the run record.
+        plan: The plan of the run, default or grid.
+
+    Returns:
+        The heading and the paragraphs of this pass.
+    """
+    quantity = PASS_QUANTITY[pass_name]
+    interval = baseline_interval(cells, baseline, pass_name)
+    lines = [f"<h3>The {_text(pass_name)} pass</h3>"]
+    if interval is None:
+        lines.append(
+            "<p>This pass holds no valid baseline cell, so it has no baseline "
+            "loss interval.</p>"
         )
-        highest = labelled(
-            {"value": high_ratio, "label": "derived"},
-            f"/cells/{high_cell}/{quantity_key}/ratio/value",
-            record_name,
+    else:
+        edges = [
+            labelled(
+                {"value": ratio, "label": "derived"},
+                f"/cells/{index}/{quantity}/ratio/value",
+                record_name,
+            )
+            for index, ratio in (
+                (interval.low_cell, interval.low),
+                (interval.high_cell, interval.high),
+            )
+        ]
+        lines.append(
+            f"<p>The drift band is {labelled_no_link(interval.width, 'derived')} of "
+            f"{_text(QUANTITY_TITLES[quantity])}, from {interval.cell_count} baseline "
+            f"cells.</p>"
+            f"<p>The baseline loss interval runs from {edges[0]} to {edges[1]}. It "
+            f"drops {interval.dropped} of those cells at each end.</p>"
         )
-        lines.append(f"<p>The baseline loss runs from {lowest} to {highest}.</p>")
+
+    if plan == GRID_PLAN:
+        lines.append(
+            "<p>The grid plan visits each condition once, so this report names no "
+            "variable.</p>"
+        )
+        return "".join(lines)
+
+    lines.append(_short_conditions(cells, baseline, pass_name))
+    if not any(
+        len(visits) >= VISITS_PER_CONDITION
+        for variable in VARIABLES
+        for visits in condition_visits(cells, baseline, pass_name, variable).values()
+    ):
+        lines.append(
+            f"<p>No condition holds {VISITS_PER_CONDITION} valid visits, so the rule "
+            f"cannot name a variable on this pass.</p>"
+        )
+        return "".join(lines)
+
+    moved = moved_loss(cells, baseline, pass_name)
     if not moved:
         lines.append("<p>No variable moved loss on this pass.</p>")
         return "".join(lines)
 
-    items = []
-    for entry in moved:
-        variable = entry["variable"]
-        parts = []
-        for point in (entry["low"], entry["high"]):
-            index = point["index"]
-            pointer = f"/cells/{index}/{quantity_key}/ratio/value"
-            shown = labelled(
-                {"value": point["ratio"], "label": "derived"}, pointer, record_name
-            )
-            parts.append(f"{_text(_digits(point['x']))} states {shown}")
-        items.append(
-            f"<li>{_text(VARIABLE_TITLES[variable])}: " + " and ".join(parts) + ".</li>"
-        )
-    lines.append(
-        "<p>These variables moved loss on this pass.</p><ul>" + "".join(items) + "</ul>"
+    items = "".join(
+        f"<li>{_text(VARIABLE_TITLES[entry['variable']])}: "
+        f"{_visits(entry['low'], quantity, record_name)}. "
+        f"{_visits(entry['high'], quantity, record_name)}.</li>"
+        for entry in moved
     )
+    lines.append(f"<p>These variables moved loss on this pass.</p><ul>{items}</ul>")
     return "".join(lines)
 
 
@@ -712,9 +899,9 @@ def _charts(
     """
     baseline = setup["baseline"]
     quantity = PASS_QUANTITY[pass_name]
-    ratios = baseline_ratios(cells, baseline, pass_name)
-    band_low = min(ratios) if ratios else 0.0
-    band_high = max(ratios) if ratios else 0.0
+    interval = baseline_interval(cells, baseline, pass_name)
+    band_low = interval.low if interval else 0.0
+    band_high = interval.high if interval else 0.0
     sections: list[str] = []
 
     for variable in VARIABLES:
@@ -743,7 +930,7 @@ def _charts(
             f"<p>This run states no cell of a swept variable on the "
             f"{_text(pass_name)} pass.</p>"
         )
-    return "<p>The shaded range is the drift band.</p>" + "".join(sections)
+    return f"<p>{SHADED_RANGE}</p>" + "".join(sections)
 
 
 def _histograms(cells: Sequence[Mapping[str, Any]], record_name: str) -> str:
@@ -830,7 +1017,11 @@ def render(document: Mapping[str, Any], record_name: str) -> str:
 
     body.append("<h2>What moved loss</h2>")
     for pass_name in passes:
-        body.append(_paragraph(cells, setup["baseline"], pass_name, record_name))
+        body.append(
+            _paragraph(
+                cells, setup["baseline"], pass_name, record_name, str(run["plan"])
+            )
+        )
 
     body.append(_histograms(cells, record_name))
 

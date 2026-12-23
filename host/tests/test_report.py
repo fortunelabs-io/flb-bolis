@@ -6,6 +6,7 @@ whole package.
 """
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
@@ -33,7 +34,7 @@ from bolis.report import (
     CLAIM_LIMIT,
     LIMITS,
     BolisReportError,
-    baseline_ratios,
+    baseline_interval,
     cell_variable,
     drift_band,
     moved_loss,
@@ -132,6 +133,59 @@ def cell(  # noqa: PLR0913
     return entry
 
 
+def visits(
+    first_cell_id: int, losses: Sequence[dict[str, Any]], **condition: int
+) -> list[dict[str, Any]]:
+    """Builds one valid visit of one condition per loss quantity.
+
+    Args:
+        first_cell_id: The cell of the first visit.
+        losses: The loss quantity of each visit.
+        condition: The channel, power, or payload of the condition.
+
+    Returns:
+        The cell entries, with rising cell numbers.
+    """
+    return [
+        cell(first_cell_id + offset, loss=loss, **condition)
+        for offset, loss in enumerate(losses)
+    ]
+
+
+def baseline_cells(ratios: Sequence[float]) -> list[dict[str, Any]]:
+    """Builds one baseline cell per ratio. The band reads the ratio alone."""
+    return visits(0, [loss_at(ratio, ratio, ratio) for ratio in ratios])
+
+
+# The first cell of the visits of a case. The baseline cells take the numbers
+# below it.
+FIRST_LOW_CELL = 40
+FIRST_HIGH_CELL = 50
+
+# Three visits of a condition with little loss and of one with more loss.
+LOW_LOSSES = (
+    loss_at(0.004, 0.003, 0.005),
+    loss_at(0.003, 0.002, 0.004),
+    loss_at(0.005, 0.004, 0.006),
+)
+HIGH_LOSSES = (
+    loss_at(0.020, 0.018, 0.022),
+    loss_at(0.030, 0.028, 0.032),
+    loss_at(0.025, 0.023, 0.027),
+)
+
+
+def two_channels(
+    low: Sequence[dict[str, Any]], high: Sequence[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Builds the visits of the two swept channels, after a narrow band."""
+    return [
+        *baseline_cells([0.004, 0.006]),
+        *visits(FIRST_LOW_CELL, low, channel=SWEPT_CHANNEL_LOW),
+        *visits(FIRST_HIGH_CELL, high, channel=SWEPT_CHANNEL_HIGH),
+    ]
+
+
 def document_with(cells: list[dict[str, Any]], **run: object) -> dict[str, Any]:
     """Builds a run record whose cells a case states.
 
@@ -171,14 +225,13 @@ def test_a_cell_of_the_grid_names_no_variable() -> None:
 
 
 def test_the_drift_band_of_a_broadcast_pass_reads_first_attempt_loss() -> None:
-    """The band is the width between the highest and lowest baseline ratio."""
+    """Two baseline cells drop none, so the band spans both of them."""
     baseline = record()["setup"]["baseline"]
     cells = [
         cell(0, loss=loss_at(0.004, 0.003, 0.005)),
         cell(1, loss=loss_at(0.006, 0.005, 0.007)),
     ]
 
-    assert baseline_ratios(cells, baseline, "broadcast") == [0.004, 0.006]
     assert drift_band(cells, baseline, "broadcast") == pytest.approx(0.002)
 
 
@@ -196,15 +249,73 @@ def test_the_drift_band_of_a_unicast_pass_reads_post_retry_loss() -> None:
         cell(1, unicast=True, loss=loss_at(0.003, 0.002, 0.004)),
     ]
 
-    assert baseline_ratios(cells, baseline, "unicast") == [0.001, 0.003]
     assert drift_band(cells, baseline, "unicast") == pytest.approx(0.002)
 
 
-def test_a_pass_of_fewer_than_two_baseline_cells_has_no_band() -> None:
-    """One repeat states no spread, so the band is 0."""
+def test_a_pass_of_one_baseline_cell_has_a_band_of_zero() -> None:
+    """One cell states an interval of one point, so the band is 0."""
     baseline = record()["setup"]["baseline"]
+    interval = baseline_interval([cell(0)], baseline, "broadcast")
+
+    assert interval is not None
+    assert interval.low == interval.high
     assert drift_band([cell(0)], baseline, "broadcast") == 0.0
-    assert drift_band([], baseline, "broadcast") == 0.0
+
+
+def test_a_pass_of_no_baseline_cell_has_no_interval() -> None:
+    """A pass that states no baseline loss states no interval of it."""
+    baseline = record()["setup"]["baseline"]
+    cells = [cell(0, channel=SWEPT_CHANNEL_LOW), cell(1, valid=False)]
+
+    assert baseline_interval(cells, baseline, "broadcast") is None
+    assert drift_band(cells, baseline, "broadcast") == 0.0
+    page = render(document_with(cells), RECORD_NAME)
+    assert "no valid baseline cell" in page
+
+
+# The ratios of the 8 baseline cells of each run of the verification pair of
+# 2026-12-21 and 2026-12-22, with the interval and the band that decision
+# 2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md states for them.
+@pytest.mark.parametrize(
+    ("ratios", "low", "high", "band"),
+    [
+        ([0.0, 0.0005, 0.0, 0.0, 0.0, 0.0005, 0.0, 0.0], 0.0, 0.0, 0.0),
+        (
+            [0.001, 0.0325, 0.0005, 0.0025, 0.001, 0.004, 0.0005, 0.002],
+            0.001,
+            0.0025,
+            0.0015,
+        ),
+    ],
+)
+def test_the_interval_of_the_failed_pair_matches_the_record(
+    ratios: list[float], low: float, high: float, band: float
+) -> None:
+    """Eight baseline cells drop two at each end, so one outlier sets no edge."""
+    baseline = record()["setup"]["baseline"]
+    cells = baseline_cells(ratios)
+    interval = baseline_interval(cells, baseline, "broadcast")
+
+    assert interval is not None
+    assert interval.low == pytest.approx(low)
+    assert interval.high == pytest.approx(high)
+    assert drift_band(cells, baseline, "broadcast") == pytest.approx(band)
+
+
+@pytest.mark.parametrize(
+    ("count", "dropped"), [(1, 0), (3, 0), (4, 1), (7, 1), (8, 2), (24, 6)]
+)
+def test_the_interval_drops_one_quarter_at_each_end(count: int, dropped: int) -> None:
+    """The dropped count rounds down, and the edges follow it."""
+    baseline = record()["setup"]["baseline"]
+    ratios = [0.001 * step for step in range(count)]
+    interval = baseline_interval(baseline_cells(ratios), baseline, "broadcast")
+
+    assert interval is not None
+    assert interval.cell_count == count
+    assert interval.dropped == dropped
+    assert interval.low == pytest.approx(ratios[dropped])
+    assert interval.high == pytest.approx(ratios[-1 - dropped])
 
 
 def test_an_invalid_baseline_cell_reaches_no_band() -> None:
@@ -217,50 +328,115 @@ def test_an_invalid_baseline_cell_reaches_no_band() -> None:
     assert drift_band(cells, baseline, "broadcast") == 0.0
 
 
-def test_a_variable_moved_loss_when_it_clears_both_tests() -> None:
-    """Separated intervals and a difference above the band name a variable."""
+def test_a_variable_moved_loss_when_every_visit_clears_both_tests() -> None:
+    """An effect that all three visits hold names its variable."""
     baseline = record()["setup"]["baseline"]
-    cells = [
-        cell(0, loss=loss_at(0.004, 0.003, 0.005)),
-        cell(1, loss=loss_at(0.006, 0.005, 0.007)),
-        cell(2, channel=6, loss=loss_at(0.004, 0.003, 0.005)),
-        cell(3, channel=11, loss=loss_at(0.020, 0.018, 0.022)),
-    ]
-
-    moved = moved_loss(cells, baseline, "broadcast")
+    moved = moved_loss(two_channels(LOW_LOSSES, HIGH_LOSSES), baseline, "broadcast")
 
     assert [entry["variable"] for entry in moved] == ["channel"]
-    assert moved[0]["low"]["x"] == SWEPT_CHANNEL_LOW
-    assert moved[0]["high"]["x"] == SWEPT_CHANNEL_HIGH
-    assert moved[0]["difference"] == pytest.approx(0.016)
+    assert {visit["x"] for visit in moved[0]["low"]} == {SWEPT_CHANNEL_LOW}
+    assert {visit["x"] for visit in moved[0]["high"]} == {SWEPT_CHANNEL_HIGH}
+    # The lowest ratio of the higher condition minus the highest of the lower.
+    assert moved[0]["difference"] == pytest.approx(0.015)
 
 
-def test_overlapping_intervals_move_no_loss() -> None:
-    """Two cells whose intervals overlap name no variable."""
+def test_one_disturbed_visit_names_no_variable() -> None:
+    """A loss that one visit of three holds follows the moment, not the channel."""
+    baseline = record()["setup"]["baseline"]
+    disturbed = (LOW_LOSSES[0], loss_at(0.130, 0.116, 0.146), LOW_LOSSES[1])
+
+    assert moved_loss(two_channels(LOW_LOSSES, disturbed), baseline, "broadcast") == []
+
+
+def test_two_disturbed_visits_name_no_variable() -> None:
+    """Two visits of three do not carry the rule either."""
+    baseline = record()["setup"]["baseline"]
+    disturbed = (HIGH_LOSSES[0], LOW_LOSSES[0], HIGH_LOSSES[1])
+
+    assert moved_loss(two_channels(LOW_LOSSES, disturbed), baseline, "broadcast") == []
+
+
+def test_a_condition_of_two_valid_visits_names_no_variable() -> None:
+    """The rule excludes a condition that lost one visit."""
     baseline = record()["setup"]["baseline"]
     cells = [
-        cell(0, loss=loss_at(0.004, 0.003, 0.005)),
-        cell(1, loss=loss_at(0.006, 0.005, 0.007)),
-        cell(2, channel=6, loss=loss_at(0.004, 0.003, 0.030)),
-        cell(3, channel=11, loss=loss_at(0.020, 0.018, 0.022)),
+        *two_channels(LOW_LOSSES, HIGH_LOSSES[:2]),
+        cell(60, channel=SWEPT_CHANNEL_HIGH, valid=False),
     ]
 
     assert moved_loss(cells, baseline, "broadcast") == []
+
+
+def test_overlapping_intervals_move_no_loss() -> None:
+    """One visit whose interval reaches the other condition names no variable."""
+    baseline = record()["setup"]["baseline"]
+    wide = (*LOW_LOSSES[:2], loss_at(0.005, 0.004, 0.019))
+
+    assert moved_loss(two_channels(wide, HIGH_LOSSES), baseline, "broadcast") == []
 
 
 def test_a_difference_inside_the_drift_band_moves_no_loss() -> None:
     """A difference that the drift of the bench covers names no variable."""
     baseline = record()["setup"]["baseline"]
     cells = [
-        cell(0, loss=loss_at(0.000, 0.000, 0.001)),
-        cell(1, loss=loss_at(0.500, 0.400, 0.600)),
-        cell(2, channel=6, loss=loss_at(0.004, 0.003, 0.005)),
-        cell(3, channel=11, loss=loss_at(0.020, 0.018, 0.022)),
+        *baseline_cells([0.000, 0.500]),
+        *visits(FIRST_LOW_CELL, LOW_LOSSES, channel=SWEPT_CHANNEL_LOW),
+        *visits(FIRST_HIGH_CELL, HIGH_LOSSES, channel=SWEPT_CHANNEL_HIGH),
     ]
 
-    # The band is 0.5, which is wider than the difference of 0.016.
+    # The band is 0.5, which is wider than the difference of 0.015.
     assert drift_band(cells, baseline, "broadcast") == pytest.approx(0.5)
     assert moved_loss(cells, baseline, "broadcast") == []
+
+
+def test_a_difference_equal_to_the_drift_band_moves_no_loss() -> None:
+    """The difference exceeds the band, and a rounding error is no excess.
+
+    In binary floating point, 0.02 minus 0.005 is larger than 0.0255 minus
+    0.0105, although both differences are 0.015.
+    """
+    baseline = record()["setup"]["baseline"]
+    cells = [
+        *baseline_cells([0.0105, 0.0255]),
+        *visits(FIRST_LOW_CELL, LOW_LOSSES, channel=SWEPT_CHANNEL_LOW),
+        *visits(FIRST_HIGH_CELL, HIGH_LOSSES, channel=SWEPT_CHANNEL_HIGH),
+    ]
+
+    assert drift_band(cells, baseline, "broadcast") < 0.020 - 0.005
+    assert moved_loss(cells, baseline, "broadcast") == []
+
+
+def test_the_report_names_each_condition_with_too_few_valid_visits() -> None:
+    """A reader learns which conditions the rule excludes, and why."""
+    document = document_with(
+        [
+            *two_channels(LOW_LOSSES, HIGH_LOSSES[:2]),
+            cell(60, channel=SWEPT_CHANNEL_HIGH, valid=False),
+            cell(61, power=80, valid=False),
+        ]
+    )
+    page = render(document, RECORD_NAME)
+    paragraph = page[page.index("<h2>What moved loss</h2>") :]
+
+    assert "fewer than 3 valid visits" in paragraph
+    assert f"<li>Channel: {SWEPT_CHANNEL_HIGH} (2).</li>" in paragraph
+    assert "<li>Transmit power (units of 0.25 dBm): 80 (0).</li>" in paragraph
+
+
+def test_the_report_of_a_grid_run_names_no_variable() -> None:
+    """The grid visits each condition once, and the report states that once."""
+    document = document_with(
+        [
+            cell(0, channel=SWEPT_CHANNEL_LOW, loss=LOW_LOSSES[0]),
+            cell(1, channel=SWEPT_CHANNEL_HIGH, loss=HIGH_LOSSES[0]),
+        ],
+        plan="grid",
+    )
+    page = render(document, RECORD_NAME)
+
+    assert "this report names no variable" in page
+    assert "These variables moved loss" not in page
+    assert "fewer than 3 valid visits" not in page
 
 
 def test_the_report_states_the_claim_limit_and_the_three_limits() -> None:
@@ -385,15 +561,15 @@ def test_every_loss_ratio_of_the_paragraph_carries_a_label() -> None:
     cells = [
         cell(0, loss=loss_at(0.0100, 0.0070, 0.0140)),
         cell(1, loss=loss_at(0.0200, 0.0160, 0.0250)),
-        cell(2, channel=SWEPT_CHANNEL_LOW, loss=loss_at(0.3000, 0.2800, 0.3200)),
-        cell(3, channel=SWEPT_CHANNEL_HIGH, loss=loss_at(0.0050, 0.0030, 0.0080)),
+        *visits(FIRST_LOW_CELL, LOW_LOSSES, channel=SWEPT_CHANNEL_LOW),
+        *visits(FIRST_HIGH_CELL, HIGH_LOSSES, channel=SWEPT_CHANNEL_HIGH),
     ]
     page = render(document_with(cells), RECORD_NAME)
     start = page.index("<h2>What moved loss</h2>")
     end = page.index("<h2>", start + 1)
     paragraph = page[start:end]
 
-    assert "<li>" in paragraph, "the case did not reach the list of variables"
+    assert "These variables moved loss" in paragraph
     for match in re.finditer(r"\d+\.\d{4}", paragraph):
         rest = paragraph[match.end() :]
         carries = rest.startswith('<span class="lbl">') or rest.startswith(
@@ -436,23 +612,16 @@ def test_the_report_of_a_stopped_run_states_why_it_stopped() -> None:
 
 
 def test_the_report_names_the_variables_that_moved_loss() -> None:
-    """The paragraph names the variable and the two cells, with no cause."""
-    document = document_with(
-        [
-            cell(0, loss=loss_at(0.004, 0.003, 0.005)),
-            cell(1, loss=loss_at(0.006, 0.005, 0.007)),
-            cell(2, channel=6, loss=loss_at(0.004, 0.003, 0.005)),
-            cell(3, channel=11, loss=loss_at(0.020, 0.018, 0.022)),
-        ]
-    )
+    """The paragraph names the variable and every visit, with no cause."""
+    document = document_with(two_channels(LOW_LOSSES, HIGH_LOSSES))
 
     page = render(document, RECORD_NAME)
     start = page.index("<h2>What moved loss</h2>")
     paragraph = page[start : page.index("<h2>", start + 1)]
 
     assert "Channel" in paragraph
-    assert "0.0040" in paragraph
-    assert "0.0200" in paragraph
+    for ratio in ("0.0040", "0.0030", "0.0050", "0.0200", "0.0300", "0.0250"):
+        assert ratio in paragraph
     # The paragraph names what moved and leaves the cause to the reader, so no
     # word of cause reaches it (specification section 6).
     for cause in ("because", "due to", "caused", "explains", "reason"):
@@ -461,9 +630,18 @@ def test_the_report_names_the_variables_that_moved_loss() -> None:
 
 def test_the_report_states_when_no_variable_moved_loss() -> None:
     """A run where nothing moved says so, rather than saying nothing."""
-    page = render(record(), RECORD_NAME)
+    page = render(document_with(two_channels(LOW_LOSSES, LOW_LOSSES)), RECORD_NAME)
 
     assert "No variable moved loss" in page
+
+
+def test_the_report_states_when_the_rule_can_judge_no_condition() -> None:
+    """A record of one visit per condition reads as unjudged, not as no effect."""
+    document = document_with(two_channels(LOW_LOSSES[:1], HIGH_LOSSES[:1]))
+    page = render(document, RECORD_NAME)
+
+    assert "No condition holds 3 valid visits" in page
+    assert "No variable moved loss" not in page
 
 
 def test_a_record_without_a_section_builds_no_report() -> None:
@@ -542,3 +720,81 @@ def test_every_mark_of_a_chart_sits_inside_its_plot_area() -> None:
             if tag == "rect":
                 assert float(element.get("height", "0")) >= 0
                 assert _CHART_TOP - 1 <= float(element.get("y", "0")) <= bottom + 1
+
+
+def chart_of(page: str, title: str) -> ElementTree.Element:
+    """Returns the chart that names one title, as a parsed element."""
+    found = re.search(
+        rf'<svg class="chart"[^>]*aria-label="{re.escape(title)}".*?</svg>', page, re.S
+    )
+    assert found is not None
+    # The page came from render, so the parser reads text of this process.
+    return ElementTree.fromstring(found.group())  # noqa: S314
+
+
+def test_the_visits_of_one_condition_share_one_position() -> None:
+    """Three visits read as one condition, with one tick for its value."""
+    page = render(document_with(two_channels(LOW_LOSSES, HIGH_LOSSES)), RECORD_NAME)
+    chart = chart_of(page, "Channel")
+
+    marks = [mark.get("cx") for mark in chart.iter("circle")]
+    assert len(marks) == len(LOW_LOSSES) + len(HIGH_LOSSES)
+    assert len(set(marks)) == len({SWEPT_CHANNEL_LOW, SWEPT_CHANNEL_HIGH})
+    ticks = [tick.text for tick in chart.iter("text")]
+    assert ticks.count(str(SWEPT_CHANNEL_LOW)) == 1
+    assert ticks.count(str(SWEPT_CHANNEL_HIGH)) == 1
+
+
+def test_the_message_loss_of_a_payload_sits_at_that_payload() -> None:
+    """An open square shares the position of the points of its own payload."""
+    cells = [
+        *baseline_cells([0.004, 0.006]),
+        *visits(FIRST_LOW_CELL, LOW_LOSSES, payload=250),
+        *visits(FIRST_HIGH_CELL, HIGH_LOSSES, payload=2940),
+    ]
+    chart = chart_of(render(document_with(cells), RECORD_NAME), "Payload size (bytes)")
+
+    points = {float(mark.get("cx", "0")) for mark in chart.iter("circle")}
+    squares = {
+        float(mark.get("x", "0")) + 3
+        for mark in chart.iter("rect")
+        if mark.get("class") == "msg"
+    }
+    assert squares == {max(points)}
+
+
+def test_a_chart_shades_the_baseline_loss_interval() -> None:
+    """One outlier of the baseline cells does not widen the shaded range."""
+    calm = [0.004, 0.005, 0.005, 0.006]
+    outlier = [0.004, 0.005, 0.006, 0.020]
+    swept = visits(FIRST_HIGH_CELL, HIGH_LOSSES, channel=SWEPT_CHANNEL_HIGH)
+    heights = []
+    for ratios in (calm, outlier):
+        page = render(document_with([*baseline_cells(ratios), *swept]), RECORD_NAME)
+        bands = [
+            float(mark.get("height", "0"))
+            for mark in chart_of(page, "Channel").iter("rect")
+            if mark.get("class") == "band"
+        ]
+        heights.append(bands)
+
+    # The first interval is one point, so its chart shades nothing. The second
+    # one spans 0.005 to 0.006, and the axis ends at 1.1 times 0.032.
+    plot_height = _CHART_HEIGHT - _CHART_TOP - _CHART_BOTTOM
+    assert heights[0] == []
+    assert heights[1] == [pytest.approx(plot_height * 0.001 / 0.0352, abs=0.1)]
+
+
+def test_a_message_loss_above_every_packet_loss_stays_on_the_chart() -> None:
+    """The axis covers the open squares, so no message loss leaves the page."""
+    cells = visits(FIRST_HIGH_CELL, HIGH_LOSSES, payload=2940)
+    cells[1]["message_loss"] = loss_at(0.090, 0.080, 0.100)
+    chart = chart_of(render(document_with(cells), RECORD_NAME), "Payload size (bytes)")
+
+    squares = [
+        float(mark.get("y", "0"))
+        for mark in chart.iter("rect")
+        if mark.get("class") == "msg"
+    ]
+    assert len(squares) == len(HIGH_LOSSES)
+    assert min(squares) >= _CHART_TOP
