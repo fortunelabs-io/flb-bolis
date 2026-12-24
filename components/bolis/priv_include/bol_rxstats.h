@@ -54,7 +54,7 @@ typedef struct {
     uint32_t foreign_packets;      /*!< Packets of another sender or another run. */
     uint32_t messages_complete;    /*!< Messages whose every fragment arrived. */
     uint32_t messages_incomplete;  /*!< Messages that ended with a fragment missing. */
-    uint32_t corrupt_packets;      /*!< Packets that failed the fill or the length. */
+    uint32_t corrupt_packets;      /*!< Packets that failed the fill, the length, or a header bound. */
     uint32_t dropped_packets;      /*!< Packets that the node did not process. */
     /*! The lost runs, in the bins that the record fixes. */
     uint32_t loss_run_length_histogram[BOL_HISTOGRAM_BINS];
