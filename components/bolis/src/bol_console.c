@@ -815,8 +815,16 @@ static esp_err_t bol_handle_cell(const char *object, size_t length_bytes, uint32
         // The receiver takes the run, the cell, and the pass before the first
         // frame arrives (decision record
         // 2026-11-16-the-arm-and-finish-of-a-receiver-pass.md).
-        ret = bol_receiver_arm(s_node.run_id, condition.cell_id, condition.pass,
-                               s_node.packets_per_message);
+        const bol_rx_pass_t armed_pass = {
+            .run_id = s_node.run_id,
+            .cell_id = condition.cell_id,
+            .pass = condition.pass,
+            .frames = condition.frames,
+            .payload_bytes = condition.payload_bytes,
+            .payload_limit_bytes = (uint32_t)ESP_NOW_MAX_DATA_LEN_V2
+        };
+
+        ret = bol_receiver_arm(&armed_pass);
     }
     if (ret == ESP_OK) {
         // cppcheck-suppress misra-c2012-21.6 ; D-001

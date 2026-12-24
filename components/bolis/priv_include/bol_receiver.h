@@ -9,10 +9,12 @@
  * @brief The receive callback, its queue, and the task that drains it
  *        (decision record 2026-11-13-the-receiving-loop-of-a-pass.md).
  *
- * The receive callback runs in the WiFi task, so it copies the header, the
- * length, and the strength of a packet to a queue and returns (thinkbook
- * section 7). A lower-priority task checks the header and the fill and
- * updates the counters.
+ * The receive callback runs in the WiFi task. It checks the fill of a packet,
+ * places the header, the length, the strength, and the result of that check
+ * in a queue, and returns (decision record
+ * 2026-12-24-the-fill-and-the-length-of-a-received-packet.md). A
+ * lower-priority task checks the header and the length and updates the
+ * counters.
  *
  * A packet that arrives when the queue is full raises `dropped_packets`.
  * That counter states that the node did not keep up, and the host reads it
@@ -28,7 +30,7 @@
 
 #include "esp_err.h"
 
-#include "bol_frame.h"
+#include "bol_rxcheck.h"
 #include "bol_rxstats.h"
 
 #ifdef __cplusplus
@@ -56,18 +58,16 @@ esp_err_t bol_receiver_start(void);
  *
  * A packet of another run, another cell, or another pass counts as a
  * foreign packet, so the receiver takes all three before the first frame
- * arrives.
+ * arrives. The frame budget and the payload state the messages and the frame
+ * sizes that an intact packet of the pass can hold.
  *
- * @param[in] run_id              The run that the role command carried.
- * @param[in] cell_id             The cell of this pass.
- * @param[in] pass                The pass that follows.
- * @param[in] packets_per_message The packets of one message of this cell.
+ * @param[in] pass  The pass that follows. The receiver keeps a copy.
  *
  * @retval ESP_OK               The receiver counts the frames of that pass.
- * @retval ESP_ERR_INVALID_ARG  The packets of one message is 0.
+ * @retval ESP_ERR_INVALID_ARG  The pointer is NULL, or the payload or its
+ *                              limit is 0. The pass that was armed stays armed.
  */
-esp_err_t bol_receiver_arm(uint32_t run_id, uint16_t cell_id, bol_pass_t pass,
-                           uint32_t packets_per_message);
+esp_err_t bol_receiver_arm(const bol_rx_pass_t *pass);
 
 /**
  * @brief Closes the pass and counts the run that its end left open.

@@ -53,6 +53,7 @@ A node writes a line of at most 512 bytes. A command that the node cannot carry 
 | `src/bol_receiver.c` | The receive callback, its queue, and the task that drains it |
 | `src/bol_stats.c` | The counters of a sender and the bins of its histogram |
 | `src/bol_rxstats.c` | The counters of a receiver and the bins of its run-length histogram |
+| `src/bol_rxcheck.c` | The checks that a received packet passes before it reaches a position |
 | `priv_include/` | One private header per module above |
 | `test/` | The reader tests, which run on the host |
 | `examples/bench/` | The example project for source builds and for the prebuilt images |
