@@ -76,3 +76,4 @@ A later record can amend an accepted record by adding to it, which leaves the am
 | 2026-12-04 | [The stated run ID and the pair link](./2026-12-04-the-stated-run-id-and-the-pair-link.md) | Accepted |
 | 2026-12-24 | [The repeat of a swept cell and the drift band](./2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md) | Accepted |
 | 2026-12-24 | [The radio environment of a run](./2026-12-24-the-radio-environment-of-a-run.md) | Accepted |
+| 2026-12-24 | [The fill and the length of a received packet](./2026-12-24-the-fill-and-the-length-of-a-received-packet.md) | Proposed |
