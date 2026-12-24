@@ -1,7 +1,7 @@
 # The fill and the length of a received packet
 
 Date: 2026-12-24
-Status: Proposed
+Status: Accepted
 
 ## Context
 
