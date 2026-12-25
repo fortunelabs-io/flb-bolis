@@ -153,7 +153,40 @@ The country codes that `esp_wifi_set_country_code` accepts include HK and do not
 - **Espressif tools.** The wireless_debug example of the espressif/esp-now component offers manual commands to set the channel, PHY rate, transmit power, and country code. It also offers an iperf command with ping and throughput modes. [S10] `[borrowed]`
 - **Community testers.** Range testers count sequence gaps and print the result over serial [S13], or log received packets while a person carries one node to a greater distance [S11]. `[borrowed]`
 
-No tool found runs an automatic sweep across configuration variables and writes one report with origin labels. Specification open item 6 records this result: the primitives exist, and the automation and the report do not. The search is shallow, so the claim stays `[borrowed]`. Espressif can add a sweep to wireless_debug at low cost. If it does, Bolis differs only in its report format and its corpus.
+**Tools that sweep automatically.** A search on 2026-12-25 found ten tools that sweep at least one variable in one start, with no manual step per condition. The table states what each one sweeps at the commit that the source names. No tool in the table labels the origin of each number in its output. `[borrowed]`
+
+| Tool | Swept in one start | Output |
+|---|---|---|
+| bench_espnow [S36] | Payload size and PHY rate | One summary per step on the serial port of the receiver |
+| rf-bench [S37] | Transmit power with one command, or payload size with another. The channel is fixed at 1 | One JSON file per command |
+| necklink, mesh benchmark [S38] | Transmit power and PHY rate, then message size | One JSON file |
+| ESP32WiFiTester [S39] | Transmit power | A chart, the raw rows, and a verdict per board |
+| ConnectionLibBenchmark [S40] | Payload size | A table and figures |
+| espnow-research [S41] | Payload size, node count, and send interval | CSV files |
+| ESP32-C5-Antenna-tester [S42] | Channel | A chart of RSSI per channel |
+| NowTP, `diagnose` [S43] | Transmit power and PHY rate | Values that the call returns to the application |
+| swarmInfer_esp32, ESP-NOW benchmark [S44] | Payload size | A serial log |
+| cedarmac, pair test [S45] | Payload size | A pass or a fail, with no loss ratio |
+
+The necklink benchmark comes closest to Bolis, because one start covers transmit power and message size and writes one file. It sweeps no channel.
+
+**Tools with a manual or a fixed condition.** ESP-NOW-Harness has the shape of Bolis: one host, two nodes with one firmware image, and one JSON record per start. Each start measures one condition, and its README lists automatic sweeps as not implemented. [S46] The wireless_debug example of espressif/esp-now 2.5.4 still offers manual commands only. [S47] The other tools found measure one condition per start, or take a new condition from a command, a rebuild, or a person who moves a node: [atomic14/esp-now-range-test](https://github.com/atomic14/esp-now-range-test), [BucketShoes/EspRangeTest](https://github.com/BucketShoes/EspRangeTest), [e-tinkers/ESP-01_with_ESP-Now](https://github.com/e-tinkers/ESP-01_with_ESP-Now), [RobertSasak/esp8266-now-range-test](https://github.com/RobertSasak/esp8266-now-range-test), [HamzaYslmn/Esp32-C3-SuperMini-RangeTest](https://github.com/HamzaYslmn/Esp32-C3-SuperMini-RangeTest), [SleXx88/esp32-espnow-range-test](https://github.com/SleXx88/esp32-espnow-range-test), [EmilSiig1924/esp-now-range-tester](https://github.com/EmilSiig1924/esp-now-range-tester), [ukkokalevala/ESP-NOW-Wireless-Distance-Tester](https://github.com/ukkokalevala/ESP-NOW-Wireless-Distance-Tester), [aayushshah25k/ESPNOW-FEATURE-CHECK-CODE](https://github.com/aayushshah25k/ESPNOW-FEATURE-CHECK-CODE), [rsiyanwal/Range-of-ESPNOW](https://github.com/rsiyanwal/Range-of-ESPNOW), [gelmartechlab/ESP32-ESP-NOW-Signal-Reliability-Test](https://github.com/gelmartechlab/ESP32-ESP-NOW-Signal-Reliability-Test), [Haresh-Selvakumar/espnow-rf-project](https://github.com/Haresh-Selvakumar/espnow-rf-project), [elliot-radi/ESP32AntTest](https://github.com/elliot-radi/ESP32AntTest), [Cloolalang/dBm-Now-](https://github.com/Cloolalang/dBm-Now-), [Rashqueee/ESP32-WiFi-2.4GHz-Performance-Testing](https://github.com/Rashqueee/ESP32-WiFi-2.4GHz-Performance-Testing), [yukselkaran/espnow-telemetry-link](https://github.com/yukselkaran/espnow-telemetry-link), [affanahmed2298/esp32-swarm-comm](https://github.com/affanahmed2298/esp32-swarm-comm), [m4tsuri/EspNowBench](https://github.com/m4tsuri/EspNowBench), [ryo0223/espnow-mega](https://github.com/ryo0223/espnow-mega), [comoc/xiao-esp32s3-espnow-rtt](https://github.com/comoc/xiao-esp32s3-espnow-rtt), [huming2207/espnow-hid-latency-test](https://github.com/huming2207/espnow-hid-latency-test), [jcallano/ESPNOW-Latency-test-for-turnaround-comm-betwen-esp32S3-and-esp32C6](https://github.com/jcallano/ESPNOW-Latency-test-for-turnaround-comm-betwen-esp32S3-and-esp32C6), [Scottapotamas/embedded-wireless-latency-eval](https://github.com/Scottapotamas/embedded-wireless-latency-eval), and [Savagnnusen/rus-seminarski-rad-11.2--espnow-mqtt-benchmark](https://github.com/Savagnnusen/rus-seminarski-rad-11.2--espnow-mqtt-benchmark). `[borrowed]`
+
+[esp32_antenna_tester](https://github.com/piotrcurious/esp32_antenna_tester) sweeps 13 channels, but its probe is a raw 802.11 frame, so it does not measure an ESP-NOW link. dBm-Now also scans the channels, but the scan counts the traffic of other networks. `[borrowed]`
+
+**The search.** The rule for a verdict was fixed before the first query. A tool refutes the claim if one start sweeps channel, payload size, and transmit power and writes one report. A tool that sweeps fewer of the three narrows the claim.
+
+| Channel | Terms | Depth |
+|---|---|---|
+| ESP Component Registry | The whole index, filtered for ESP-NOW | 2,458 components read by name and metadata, and 15 matched |
+| PlatformIO registry | `espnow`, `esp-now`, `esp_now`, and `esp now`; `espnow` with benchmark, test, range, and sweep; link test, link quality, wireless debug, iperf, packet loss, and rssi | Every result for `esp-now` and `esp now`, and the first 50 results per other term. These hold 66 ESP-NOW libraries, read by name, description, and keywords |
+| PyPI | `espnow` and `esp-now`; `esp32` with link test, packet loss, range test, sweep, benchmark wireless, and rssi | The index of package names, with no match for ESP-NOW, and the first page of results per term |
+| GitHub repositories | `espnow` and `esp-now`, alone and with sweep, benchmark, range test, packet loss, packet delivery, throughput, latency, link quality, iperf, channel scan, site survey, rssi, test tool, tx power, payload size, characterization, performance, and measurement | 1,683 repositories, of which a script screened the 1,658 that hold a README |
+| GitHub code | `espnow` and `esp_now_send` with sweep, channel, power, payload, loss, benchmark, iperf, and csv | 366 files in 238 repositories, of which a script screened 327 |
+
+For each tool in the first table, for ESP-NOW-Harness, and for wireless_debug, the source or the README was then read. For the other tools named, a script screened the source for a loop over a link variable. No tool was executed. The search did not cover private repositories, other code hosts, or a tool that no term above matches.
+
+**The claim.** No tool found sweeps channel, payload size, and transmit power in one start and writes one report, and no tool found labels the origin of each number. The search reached all four channels, and the claim stays `[borrowed]`. The earlier wording, that no tool found runs an automatic sweep across configuration variables, does not hold, because the ten tools above do. Specification open item 6 records this result. Espressif can add a sweep to wireless_debug at low cost, and a published benchmark can add the variable that it lacks. If one does, Bolis differs only in its origin labels, its report format, and its corpus.
 
 ---
 
@@ -392,7 +425,7 @@ The records sit in the `docs/adr/` folder. Part 2 cites them by number.
 
 ## Sources
 
-Opened on 2026-10-01.
+Opened on 2026-10-01, except [S36] to [S47], which were opened on 2026-12-25.
 
 - [S1] [ESP-NOW, ESP-IDF Programming Guide v6.1](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/network/esp_now.html)
 - [S2] [Wi-Fi API, ESP-IDF Programming Guide v6.1](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/network/esp_wifi.html)
@@ -429,3 +462,15 @@ Opened on 2026-10-01.
 - [S33] [Czitrom, One-Factor-at-a-Time versus Designed Experiments, The American Statistician 1999](https://polaris.imag.fr/arnaud.legrand/teaching/2011/EP_czitrom.pdf)
 - [S34] [Frey, Engelhardt, and Greitzer, A Role for "One-Factor-at-a-Time" Experimentation in Parameter Design, Research in Engineering Design 2003](https://link.springer.com/article/10.1007/s00163-002-0026-9)
 - [S35] [RF Coexistence, ESP-IDF Programming Guide v6.1](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/coexist.html)
+- [S36] [gjbsolutions/bench_espnow](https://github.com/gjbsolutions/bench_espnow/tree/e436ee0861abebb99c4e3fac344a4148f7334363)
+- [S37] [SethDrew/led, festicorn/rf-bench](https://github.com/SethDrew/led/tree/8298b345cf93772c2f50aa00803ced5470e415b7/festicorn/rf-bench)
+- [S38] [indian-aman/necklink, esp32_mesh_bench.py](https://github.com/indian-aman/necklink/blob/0efcac15af30ed114f284d24818c7a8255769613/packages/nltp/scripts/esp32_mesh_bench.py)
+- [S39] [Keralots/ESP32WiFiTester](https://github.com/Keralots/ESP32WiFiTester/tree/91d6f75ad79072634ea545d3314366bc4fb5dc06)
+- [S40] [GregorHolzer/ConnectionLibBenchmark](https://github.com/GregorHolzer/ConnectionLibBenchmark/tree/82f27a020274964b55f918df235a24247048db77)
+- [S41] [DinoBrando/espnow-research](https://github.com/DinoBrando/espnow-research/tree/3ef7d26ff6b7379b870aa8df6bf6a1ca22dd2102)
+- [S42] [PaddyP90/ESP32-C5-Antenna-tester](https://github.com/PaddyP90/ESP32-C5-Antenna-tester/tree/bec9306c11392a3fdf54e89e2de24a1562078c4e)
+- [S43] [leokeba/NowTP](https://github.com/leokeba/NowTP/tree/acd7f0f483e2611fe99bddb73c10d855367c5ce5)
+- [S44] [myroshnyk/swarmInfer_esp32, espnow_benchmark](https://github.com/myroshnyk/swarmInfer_esp32/tree/9dc81448bc3299005bff6deeb013837d6d3783b6/firmware/espnow_benchmark)
+- [S45] [nuclearcat/cedarmac, espnow_pair.py](https://github.com/nuclearcat/cedarmac/blob/645edaf0b16988873f2fc14e0ab15526246d85c8/tests/espnow_pair.py)
+- [S46] [sjcl/ESP-NOW-Harness](https://github.com/sjcl/ESP-NOW-Harness/tree/0abf6ef5f855412eedaf96a4bcd197983aa2f3ce)
+- [S47] [espressif/esp-now 2.5.4, wireless_debug example](https://github.com/espressif/esp-now/tree/10fd8f32d89cdfae255d725cb27c73e64b045133/examples/wireless_debug)
