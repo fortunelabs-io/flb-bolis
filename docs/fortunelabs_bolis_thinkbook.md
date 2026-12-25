@@ -155,24 +155,53 @@ The country codes that `esp_wifi_set_country_code` accepts include HK and do not
 
 **Tools that sweep automatically.** A search on 2026-12-25 found ten tools that sweep at least one variable in one start, with no manual step per condition. The table states what each one sweeps at the commit that the source names. No tool in the table labels the origin of each number in its output. `[borrowed]`
 
-| Tool | Swept in one start | Output |
+| Tool | Swept in one start | Output | Last release or commit | Stars / forks / issues from other accounts |
+|---|---|---|---|---|
+| bench_espnow [S36] | Payload size and PHY rate | One summary per step on the serial port of the receiver | Commit, 2026-11-15 | 0 / 0 / 0 |
+| rf-bench [S37] | Transmit power with one command, or payload size with another. The channel is fixed at 1 | One JSON file per command | Commit, 2026-08-26 | 1 / 0 / 0 |
+| necklink, mesh benchmark [S38] | Transmit power and PHY rate, then message size | One JSON file | Release v3.0.1, 2026-11-24 | 4 / 0 / 0 |
+| ESP32WiFiTester [S39] | Transmit power | A chart, the raw rows, and a verdict per board | Commit, 2026-08-31 | 1 / 1 / 0 |
+| ConnectionLibBenchmark [S40] | Payload size | A table and figures | Commit, 2026-10-10 | 0 / 0 / 0 |
+| espnow-research [S41] | Payload size, node count, and send interval | CSV files | Commit, 2026-11-01 | 0 / 0 / 0 |
+| ESP32-C5-Antenna-tester [S42] | Channel | A chart of RSSI per channel | Commit, 2026-10-04 | 5 / 0 / 0 |
+| NowTP, `diagnose` [S43] | Transmit power and PHY rate | Values that the call returns to the application | Release v0.11.5, 2026-12-25 | 0 / 0 / 0 |
+| swarmInfer_esp32, ESP-NOW benchmark [S44] | Payload size | A serial log | Release v1.2.1, 2026-06-28 | 0 / 0 / 0 |
+| cedarmac, pair test [S45] | Payload size | A pass or a fail, with no loss ratio | Commit, 2026-12-23 | 1 / 0 / 0 |
+
+The dates and the counts were read on 2026-12-25. The counts cover the whole repository, and rf-bench, necklink, swarmInfer_esp32, and cedarmac each hold the benchmark inside a larger project. No repository in the table holds an issue from another account. Of the ten, only necklink had a download count at the registries that were read: 162 downloads of its PyPI package `pynltp` in the last month, as pypistats.org states, 12 of its component in the ESP Component Registry, and 35 of its GitHub release files. These downloads count the transport library, not the benchmark. `[borrowed]`
+
+**The closest tools.** No tool found is close to identical to Bolis. Two tools come closest, each on a different side. The necklink benchmark has the sweep: one start covers transmit power and message size and writes one file. It sweeps no channel, and it runs on the firmware of the NLTP protocol. ESP-NOW-Harness has the shape: one host, two nodes with one firmware image, and one JSON record per start. It has no sweep, and its README lists automatic sweeps as not implemented. [S46] Its last commit is of 2026-09-12, and its repository holds no star, no fork, and no issue. `[borrowed]`
+
+**Tools with a manual or a fixed condition.** The wireless_debug example of espressif/esp-now 2.5.4, released on 2026-11-25, still offers manual commands only. [S47] The component has 43,780 downloads over 11 versions in the ESP Component Registry, and its repository holds 835 stars, 133 forks, and 138 issues. These counts cover the whole component. Three of the issues name wireless_debug, and none names a sweep. The other tools found measure one condition per start, or take a new condition from a command, a rebuild, or a person who moves a node. `[borrowed]`
+
+| Tool | Last release or commit | Stars / forks / issues from other accounts |
 |---|---|---|
-| bench_espnow [S36] | Payload size and PHY rate | One summary per step on the serial port of the receiver |
-| rf-bench [S37] | Transmit power with one command, or payload size with another. The channel is fixed at 1 | One JSON file per command |
-| necklink, mesh benchmark [S38] | Transmit power and PHY rate, then message size | One JSON file |
-| ESP32WiFiTester [S39] | Transmit power | A chart, the raw rows, and a verdict per board |
-| ConnectionLibBenchmark [S40] | Payload size | A table and figures |
-| espnow-research [S41] | Payload size, node count, and send interval | CSV files |
-| ESP32-C5-Antenna-tester [S42] | Channel | A chart of RSSI per channel |
-| NowTP, `diagnose` [S43] | Transmit power and PHY rate | Values that the call returns to the application |
-| swarmInfer_esp32, ESP-NOW benchmark [S44] | Payload size | A serial log |
-| cedarmac, pair test [S45] | Payload size | A pass or a fail, with no loss ratio |
+| [atomic14/esp-now-range-test](https://github.com/atomic14/esp-now-range-test) | Commit, 2021-12-11 | 31 / 5 / 2 |
+| [BucketShoes/EspRangeTest](https://github.com/BucketShoes/EspRangeTest) | Commit, 2026-09-29 | 0 / 0 / 0 |
+| [e-tinkers/ESP-01_with_ESP-Now](https://github.com/e-tinkers/ESP-01_with_ESP-Now) | Commit, 2020-05-25 | 8 / 0 / 1 |
+| [RobertSasak/esp8266-now-range-test](https://github.com/RobertSasak/esp8266-now-range-test) | Commit, 2021-11-08 | 1 / 0 / 0 |
+| [HamzaYslmn/Esp32-C3-SuperMini-RangeTest](https://github.com/HamzaYslmn/Esp32-C3-SuperMini-RangeTest) | Commit, 2026-10-31 | 0 / 0 / 0 |
+| [SleXx88/esp32-espnow-range-test](https://github.com/SleXx88/esp32-espnow-range-test) | Commit, 2025-04-23 | 0 / 0 / 0 |
+| [EmilSiig1924/esp-now-range-tester](https://github.com/EmilSiig1924/esp-now-range-tester) | Commit, 2026-10-28 | 0 / 0 / 0 |
+| [ukkokalevala/ESP-NOW-Wireless-Distance-Tester](https://github.com/ukkokalevala/ESP-NOW-Wireless-Distance-Tester) | Commit, 2026-12-20 | 0 / 0 / 0 |
+| [aayushshah25k/ESPNOW-FEATURE-CHECK-CODE](https://github.com/aayushshah25k/ESPNOW-FEATURE-CHECK-CODE) | Commit, 2026-06-21 | 0 / 0 / 0 |
+| [rsiyanwal/Range-of-ESPNOW](https://github.com/rsiyanwal/Range-of-ESPNOW) | Commit, 2023-04-29 | 0 / 0 / 0 |
+| [gelmartechlab/ESP32-ESP-NOW-Signal-Reliability-Test](https://github.com/gelmartechlab/ESP32-ESP-NOW-Signal-Reliability-Test) | Commit, 2026-11-16 | 0 / 0 / 0 |
+| [Haresh-Selvakumar/espnow-rf-project](https://github.com/Haresh-Selvakumar/espnow-rf-project) | Commit, 2026-10-19 | 0 / 0 / 0 |
+| [elliot-radi/ESP32AntTest](https://github.com/elliot-radi/ESP32AntTest) | Commit, 2026-07-21 | 0 / 0 / 0 |
+| [Cloolalang/dBm-Now-](https://github.com/Cloolalang/dBm-Now-) | Commit, 2026-04-06 | 0 / 0 / 0 |
+| [Rashqueee/ESP32-WiFi-2.4GHz-Performance-Testing](https://github.com/Rashqueee/ESP32-WiFi-2.4GHz-Performance-Testing) | Commit, 2025-11-28 | 0 / 0 / 0 |
+| [yukselkaran/espnow-telemetry-link](https://github.com/yukselkaran/espnow-telemetry-link) | Commit, 2026-12-03 | 0 / 0 / 0 |
+| [affanahmed2298/esp32-swarm-comm](https://github.com/affanahmed2298/esp32-swarm-comm) | Commit, 2026-06-14 | 0 / 0 / 0 |
+| [m4tsuri/EspNowBench](https://github.com/m4tsuri/EspNowBench) | Commit, 2023-08-10 | 0 / 0 / 0 |
+| [ryo0223/espnow-mega](https://github.com/ryo0223/espnow-mega) | Commit, 2026-12-24 | 5 / 0 / 0 |
+| [comoc/xiao-esp32s3-espnow-rtt](https://github.com/comoc/xiao-esp32s3-espnow-rtt) | Commit, 2026-09-29 | 0 / 0 / 0 |
+| [huming2207/espnow-hid-latency-test](https://github.com/huming2207/espnow-hid-latency-test) | Commit, 2026-12-23 | 0 / 0 / 0 |
+| [jcallano/ESPNOW-Latency-test-for-turnaround-comm-betwen-esp32S3-and-esp32C6](https://github.com/jcallano/ESPNOW-Latency-test-for-turnaround-comm-betwen-esp32S3-and-esp32C6) | Commit, 2026-01-13 | 0 / 0 / 0 |
+| [Scottapotamas/embedded-wireless-latency-eval](https://github.com/Scottapotamas/embedded-wireless-latency-eval) | Commit, 2024-02-09 | 41 / 2 / 0 |
+| [Savagnnusen/rus-seminarski-rad-11.2--espnow-mqtt-benchmark](https://github.com/Savagnnusen/rus-seminarski-rad-11.2--espnow-mqtt-benchmark) | Commit, 2026-12-17 | 0 / 0 / 0 |
 
-The necklink benchmark comes closest to Bolis, because one start covers transmit power and message size and writes one file. It sweeps no channel.
-
-**Tools with a manual or a fixed condition.** ESP-NOW-Harness has the shape of Bolis: one host, two nodes with one firmware image, and one JSON record per start. Each start measures one condition, and its README lists automatic sweeps as not implemented. [S46] The wireless_debug example of espressif/esp-now 2.5.4 still offers manual commands only. [S47] The other tools found measure one condition per start, or take a new condition from a command, a rebuild, or a person who moves a node: [atomic14/esp-now-range-test](https://github.com/atomic14/esp-now-range-test), [BucketShoes/EspRangeTest](https://github.com/BucketShoes/EspRangeTest), [e-tinkers/ESP-01_with_ESP-Now](https://github.com/e-tinkers/ESP-01_with_ESP-Now), [RobertSasak/esp8266-now-range-test](https://github.com/RobertSasak/esp8266-now-range-test), [HamzaYslmn/Esp32-C3-SuperMini-RangeTest](https://github.com/HamzaYslmn/Esp32-C3-SuperMini-RangeTest), [SleXx88/esp32-espnow-range-test](https://github.com/SleXx88/esp32-espnow-range-test), [EmilSiig1924/esp-now-range-tester](https://github.com/EmilSiig1924/esp-now-range-tester), [ukkokalevala/ESP-NOW-Wireless-Distance-Tester](https://github.com/ukkokalevala/ESP-NOW-Wireless-Distance-Tester), [aayushshah25k/ESPNOW-FEATURE-CHECK-CODE](https://github.com/aayushshah25k/ESPNOW-FEATURE-CHECK-CODE), [rsiyanwal/Range-of-ESPNOW](https://github.com/rsiyanwal/Range-of-ESPNOW), [gelmartechlab/ESP32-ESP-NOW-Signal-Reliability-Test](https://github.com/gelmartechlab/ESP32-ESP-NOW-Signal-Reliability-Test), [Haresh-Selvakumar/espnow-rf-project](https://github.com/Haresh-Selvakumar/espnow-rf-project), [elliot-radi/ESP32AntTest](https://github.com/elliot-radi/ESP32AntTest), [Cloolalang/dBm-Now-](https://github.com/Cloolalang/dBm-Now-), [Rashqueee/ESP32-WiFi-2.4GHz-Performance-Testing](https://github.com/Rashqueee/ESP32-WiFi-2.4GHz-Performance-Testing), [yukselkaran/espnow-telemetry-link](https://github.com/yukselkaran/espnow-telemetry-link), [affanahmed2298/esp32-swarm-comm](https://github.com/affanahmed2298/esp32-swarm-comm), [m4tsuri/EspNowBench](https://github.com/m4tsuri/EspNowBench), [ryo0223/espnow-mega](https://github.com/ryo0223/espnow-mega), [comoc/xiao-esp32s3-espnow-rtt](https://github.com/comoc/xiao-esp32s3-espnow-rtt), [huming2207/espnow-hid-latency-test](https://github.com/huming2207/espnow-hid-latency-test), [jcallano/ESPNOW-Latency-test-for-turnaround-comm-betwen-esp32S3-and-esp32C6](https://github.com/jcallano/ESPNOW-Latency-test-for-turnaround-comm-betwen-esp32S3-and-esp32C6), [Scottapotamas/embedded-wireless-latency-eval](https://github.com/Scottapotamas/embedded-wireless-latency-eval), and [Savagnnusen/rus-seminarski-rad-11.2--espnow-mqtt-benchmark](https://github.com/Savagnnusen/rus-seminarski-rad-11.2--espnow-mqtt-benchmark). `[borrowed]`
-
-[esp32_antenna_tester](https://github.com/piotrcurious/esp32_antenna_tester) sweeps 13 channels, but its probe is a raw 802.11 frame, so it does not measure an ESP-NOW link. dBm-Now also scans the channels, but the scan counts the traffic of other networks. `[borrowed]`
+[esp32_antenna_tester](https://github.com/piotrcurious/esp32_antenna_tester) sweeps 13 channels, but its probe is a raw 802.11 frame, so it does not measure an ESP-NOW link. Its last commit is of 2026-08-24, and its repository holds no star, no fork, and no issue. dBm-Now also scans the channels, but the scan counts the traffic of other networks. `[borrowed]`
 
 **The search.** The rule for a verdict was fixed before the first query. A tool refutes the claim if one start sweeps channel, payload size, and transmit power and writes one report. A tool that sweeps fewer of the three narrows the claim.
 
