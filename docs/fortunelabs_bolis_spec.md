@@ -243,7 +243,7 @@ The support limit is `<h>` hours per week for issues and questions. Items beyond
 3. Whether a field version follows v0, or waits for demand from three users.
 4. The ADR for the split between the base at HK and the v0 layer at PT.
 5. The trademark database checks for Bolis in section 2.
-6. A check of the claim that no ready tool covers the same job. Espressif's esp-now component offers manual commands for channel, rate, transmit power, and an iperf test. No tool found runs an automatic sweep across configuration variables and writes one report with origin labels. The search is shallow, and the claim stays `[borrowed]`.
+6. The claim that no ready tool covers the same job. A search on 2026-12-25 covered the ESP Component Registry, the PlatformIO registry, PyPI, and GitHub. No tool found sweeps channel, payload size, and transmit power in one start and writes one report, and no tool found labels the origin of each number. Ten tools found sweep at least one variable automatically, so Bolis is not the only automatic sweep for ESP-NOW. The claim stays `[borrowed]`. Section 5 of the thinkbook states the terms, the depth, and the tools.
 7. The bench spike checks five facts before the code grows:
     - whether `esp_now_set_peer_rate_config` applies to the broadcast peer (decision 2),
     - whether the send failure near 78,000 broadcast frames occurs on a native ESP-IDF build (decision 1),
