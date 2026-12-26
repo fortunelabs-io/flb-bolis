@@ -204,6 +204,20 @@ def test_intervals_apart_fail_the_pair() -> None:
     assert verdict.lists_identical is True
 
 
+def test_the_verdict_compares_the_ratios_and_not_the_rounded_text() -> None:
+    """Two intervals that print one percentage and do not overlap fail the pair."""
+    verdict = judge_pair(
+        run_record(7, 8, "2026-12-28", baseline_loss=0.00101),
+        run_record(8, 7, "2026-12-29", baseline_loss=0.00102),
+    )
+
+    assert not verdict.intervals_overlap
+    assert not verdict.passed
+    printed = format_verdict(verdict)
+    for run_id in (7, 8):
+        assert f"Run {run_id}: 0.1% [derived] to 0.1% [derived]" in printed
+
+
 def test_different_lists_fail_the_pair() -> None:
     """Two lists that differ fail the pair alone."""
     first, second = passing_pair()
@@ -333,8 +347,14 @@ def test_the_command_prints_the_verdict_of_the_failed_pair(
 
     printed = capsys.readouterr().out
     assert "the pair of run 1 and run 2 does not pass." in printed
-    assert "Run 1: 0.0000 [derived] to 0.0000 [derived]" in printed
-    assert "Run 2: 0.0010 [derived] to 0.0025 [derived]" in printed
+    assert (
+        "Run 1: 0% [derived] to 0% [derived], with a drift band of 0% [derived]."
+        in printed
+    )
+    assert (
+        "Run 2: 0.1% [derived] to 0.25% [derived], with a drift band of "
+        "0.15% [derived]." in printed
+    )
     assert printed.count("28 [derived] of 28 [configured]") == len(RECORD_SHA256)
     assert printed.count(": none.") == len(RECORD_SHA256)
 

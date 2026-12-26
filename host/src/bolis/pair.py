@@ -30,6 +30,7 @@ from bolis.report import (
     cell_variable,
     condition_visits,
     moved_loss,
+    percent,
 )
 from bolis.sweep import (
     PAYLOAD_LIMIT_BYTES_V1,
@@ -317,13 +318,13 @@ def _format_visits(run: PairRun) -> list[str]:
 
 
 def _format_interval(run: PairRun) -> str:
-    """Formats the baseline loss interval of one run."""
+    """Formats the baseline loss interval of one run, in percent."""
     if run.interval is None:
         return f"  Run {run.run_id}: no valid baseline cell, so no interval."
     return (
-        f"  Run {run.run_id}: {run.interval.low:.4f} [derived] to "
-        f"{run.interval.high:.4f} [derived], with a drift band of "
-        f"{run.interval.width:.4f} [derived]."
+        f"  Run {run.run_id}: {percent(run.interval.low)} [derived] to "
+        f"{percent(run.interval.high)} [derived], with a drift band of "
+        f"{percent(run.interval.width)} [derived]."
     )
 
 

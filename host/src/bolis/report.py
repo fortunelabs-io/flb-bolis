@@ -162,6 +162,23 @@ def _digits(value: float) -> str:
     return f"{value:.4f}"
 
 
+def percent(ratio: float) -> str:
+    """Formats one loss ratio as a percentage for the terminal.
+
+    The text rounds the ratio, so a comparison reads the ratio and never this
+    text.
+
+    Args:
+        ratio: The share that was lost, 0 to 1.
+
+    Returns:
+        The percentage with its sign, with at most two decimal places and no
+        trailing zero, such as 0.05% for a ratio of 0.0005.
+    """
+    digits = f"{ratio * 100:.2f}".rstrip("0").rstrip(".")
+    return f"{digits}%"
+
+
 def _sentence_case(text: str) -> str:
     """Raises the first letter of one phrase and leaves the rest alone.
 
