@@ -193,6 +193,24 @@ def read_back() -> dict[str, Any]:
     }
 
 
+# A power set value that differs from the one that the host asks for, so a case
+# can separate what a node reported from what the host asked for.
+REPORTED_POWER = 40
+
+
+def reported_read_back() -> dict[str, Any]:
+    """Builds the fields of a cell reply whose power is not the requested one."""
+    return {**read_back(), "power_set_value_read_back": REPORTED_POWER}
+
+
+# The read-back section of an attempt whose receiver gave that reply.
+REPORTED_SECTION = {
+    "channel": {"value": 1, "label": "measured"},
+    "payload_bytes": {"value": 128, "label": "measured"},
+    "power_set_value_read_back": {"value": REPORTED_POWER, "label": "measured"},
+}
+
+
 def pair(
     sender_extra: dict[str, Any] | None = None,
     receiver_extra: dict[str, Any] | None = None,
@@ -461,6 +479,61 @@ def test_a_failed_attempt_stays_beside_the_one_that_replaced_it(
     ] * CELL_ATTEMPTS
 
 
+@pytest.mark.parametrize("command", ["cell", "go"])
+@pytest.mark.parametrize("error", FAILED_ATTEMPTS)
+def test_a_failed_attempt_states_what_the_receiver_reported(
+    error: BolisError, command: str
+) -> None:
+    """The reply of the receiver stands when the sender fails after it."""
+    scripts = {
+        "cell": [error, read_back()],
+        "go": one_failed_go(error),
+    }
+    sender, receiver = pair(
+        sender_extra={command: scripts[command]},
+        receiver_extra={"cell": reported_read_back()},
+    )
+    runner = orchestrator(sender, receiver)
+    runner.assign_roles(RUN_ID)
+
+    entries = runner.run_cell(0, CONDITION, BROADCAST)
+
+    assert [entry["valid"] for entry in entries] == [False, True]
+    assert [entry["read_back"] for entry in entries] == [REPORTED_SECTION] * 2
+
+
+def test_an_attempt_without_a_cell_reply_states_no_read_back() -> None:
+    """No node reported a value, so the entry holds none."""
+    sender, receiver = pair(
+        receiver_extra={"cell": [BolisNodeResetError(3), reported_read_back()]}
+    )
+    runner = orchestrator(sender, receiver)
+    runner.assign_roles(RUN_ID)
+
+    failed, rerun = runner.run_cell(0, CONDITION, BROADCAST)
+
+    assert failed["valid"] is False
+    assert "read_back" not in failed
+    assert rerun["read_back"] == REPORTED_SECTION
+
+
+def test_a_rerun_takes_no_read_back_from_the_attempt_before_it() -> None:
+    """The reply of one attempt says nothing about the next one."""
+    reset = BolisNodeResetError(3)
+    sender, receiver = pair(
+        sender_extra={"go": reset},
+        receiver_extra={"cell": [reported_read_back(), reset]},
+    )
+    runner = orchestrator(sender, receiver)
+    runner.assign_roles(RUN_ID)
+
+    first, rerun = runner.run_cell(0, CONDITION, BROADCAST)
+
+    assert first["read_back"] == REPORTED_SECTION
+    assert rerun["valid"] is False
+    assert "read_back" not in rerun
+
+
 def test_a_cell_that_stops_the_run_carries_both_silent_attempts() -> None:
     """One rerun is the budget, and each entry names what invalidated it."""
     sender, receiver = pair(sender_extra={"go": BolisPassSilentError(3, 3.0, 700)})
@@ -503,13 +576,17 @@ def test_a_rerun_needs_the_role_that_the_run_assigned() -> None:
 def test_counters_that_disagree_invalidate_the_attempt() -> None:
     """A receiver cannot count more packets than the sender sent."""
     sender, receiver = pair(
-        receiver_extra={"stats": receiver_stats(packets_received=PACKETS_SENT + 1)}
+        receiver_extra={
+            "cell": reported_read_back(),
+            "stats": receiver_stats(packets_received=PACKETS_SENT + 1),
+        }
     )
 
     entry = orchestrator(sender, receiver).run_cell(0, CONDITION, BROADCAST)[0]
 
     assert entry["valid"] is False
     assert "more packets" in entry["invalid_reason"]
+    assert entry["read_back"] == REPORTED_SECTION
 
 
 def test_a_pass_that_sent_nothing_states_no_loss() -> None:
@@ -531,9 +608,17 @@ def test_a_pass_that_sent_nothing_states_no_loss() -> None:
     assert "message_loss" not in entry
 
 
-def test_a_run_builds_a_record_that_meets_the_schema() -> None:
+@pytest.mark.parametrize(
+    "cell_replies",
+    [
+        read_back(),
+        [BolisNodeResetError(3), read_back()],
+    ],
+    ids=["every attempt is valid", "one attempt drew no cell reply"],
+)
+def test_a_run_builds_a_record_that_meets_the_schema(cell_replies: object) -> None:
     """The document of one run passes the check that the writer runs."""
-    sender, receiver = pair()
+    sender, receiver = pair(receiver_extra={"cell": cell_replies})
     runner = orchestrator(sender, receiver)
     runner.assign_roles(2749382104)
     entries = [runner.run_cell(0, CONDITION, BROADCAST)]

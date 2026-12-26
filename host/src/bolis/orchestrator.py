@@ -339,14 +339,23 @@ class Orchestrator:
             BolisPassSilentError: The rerun of the pass fell silent.
         """
         for attempt in range(CELL_ATTEMPTS):
+            # Each attempt starts with no reply, so a rerun never states the
+            # values of the attempt before it (record
+            # docs/adr/2026-12-26-the-read-back-of-an-invalid-attempt.md).
+            read_back: Mapping[str, Any] | None = None
             try:
                 if attempt > 0:
                     self._assign_roles_again()
-                entries.append(self._one_pass(cell_id, condition, name))
+                # The receiver listens on the new channel before the first
+                # frame leaves the sender (thinkbook section 7).
+                read_back = self._receiver.command(
+                    "cell", _cell_fields(cell_id, condition, name)
+                ).fields
+                entries.append(self._one_pass(cell_id, condition, name, read_back))
                 return
             except (BolisNodeResetError, BolisPassSilentError) as error:
                 entries.append(
-                    self._invalid_entry(cell_id, condition, name, str(error))
+                    self._invalid_entry(cell_id, condition, name, str(error), read_back)
                 )
                 if attempt + 1 < CELL_ATTEMPTS:
                     self._report_retry(cell_id, name, error)
@@ -397,34 +406,24 @@ class Orchestrator:
         )
 
     def _one_pass(
-        self, cell_id: int, condition: Mapping[str, int], name: str
+        self,
+        cell_id: int,
+        condition: Mapping[str, int],
+        name: str,
+        read_back: Mapping[str, Any],
     ) -> dict[str, Any]:
-        """Applies the condition, runs the pass, and reads both counter sets.
+        """Runs the pass of an armed receiver, and reads both counter sets.
 
         Args:
             cell_id: The cell, 0 to 32767.
             condition: The condition of this cell.
             name: The pass, broadcast or unicast.
+            read_back: The fields of the cell reply of the receiver.
 
         Returns:
             The entry of this pass.
         """
-        # The cell command carries the pass and the frame budget, so a
-        # receiver arms before the first frame and closes the pass after it
-        # (ADR 2026-11-16-the-arm-and-finish-of-a-receiver-pass). The frame
-        # budget here and the one on the go command below state one value.
-        applied = {
-            "cell_id": cell_id,
-            "channel": condition["channel"],
-            "power_set_value": condition["power_set_value"],
-            "payload_bytes": condition["payload_bytes"],
-            "pass": name,
-            "frames": condition["frames"],
-        }
-        # The receiver listens on the new channel before the first frame
-        # leaves the sender (thinkbook section 7).
-        read_back = self._receiver.command("cell", applied)
-        self._sender.command("cell", applied)
+        self._sender.command("cell", _cell_fields(cell_id, condition, name))
 
         done = self._sender.run_pass(
             {"cell_id": cell_id, "pass": name, "frames": condition["frames"]},
@@ -441,38 +440,48 @@ class Orchestrator:
             cell_id,
             condition,
             name,
-            read_back=read_back.fields,
+            read_back=read_back,
             done=done.fields,
             sender=sender_stats.fields,
             receiver=receiver_stats.fields,
         )
 
     def _invalid_entry(
-        self, cell_id: int, condition: Mapping[str, int], name: str, reason: str
+        self,
+        cell_id: int,
+        condition: Mapping[str, int],
+        name: str,
+        reason: str,
+        read_back: Mapping[str, Any] | None,
     ) -> dict[str, Any]:
         """Builds the entry of an attempt that the run invalidated.
 
-        Such an attempt states no loss quantity, and it states the counters of
-        a node only when that node answered its stats command. This attempt
-        answered none, so it states neither.
+        Such an attempt states no loss quantity and no counters. It states its
+        read-back values only when the receiver reported them, because the
+        host never fills that section from the condition (record
+        docs/adr/2026-12-26-the-read-back-of-an-invalid-attempt.md).
 
         Args:
             cell_id: The cell, 0 to 32767.
             condition: The condition of this cell.
             name: The pass, broadcast or unicast.
             reason: What invalidated the attempt.
+            read_back: The fields of the cell reply of the receiver, or None
+                when the receiver reported no value in this attempt.
 
         Returns:
             The entry of the invalidated attempt.
         """
-        return {
+        entry: dict[str, Any] = {
             "cell_id": cell_id,
             "pass": name,
             "valid": False,
             "invalid_reason": reason,
             "condition": _condition_section(condition),
-            "read_back": _unknown_read_back(condition),
         }
+        if read_back is not None:
+            entry["read_back"] = _read_back_section(read_back)
+        return entry
 
     # The seven arguments are the cell, its condition, its pass, and the
     # fields of the four replies that one pass produces. A type that bundled
@@ -507,13 +516,7 @@ class Orchestrator:
             "pass": name,
             "valid": True,
             "condition": _condition_section(condition),
-            "read_back": {
-                "channel": measured(read_back["channel"]),
-                "payload_bytes": measured(read_back["payload_bytes"]),
-                "power_set_value_read_back": measured(
-                    read_back["power_set_value_read_back"]
-                ),
-            },
+            "read_back": _read_back_section(read_back),
             "sender": _sender_section(sender, done),
             "receiver": _receiver_section(receiver),
         }
@@ -525,9 +528,38 @@ class Orchestrator:
                 condition,
                 name,
                 "the receiver counted more packets than the sender sent.",
+                read_back,
             )
         entry.update(quantities)
         return entry
+
+
+def _cell_fields(
+    cell_id: int, condition: Mapping[str, int], name: str
+) -> dict[str, Any]:
+    """Builds the fields of the cell command, which both nodes take.
+
+    The command carries the pass and the frame budget, so a receiver arms
+    before the first frame and closes the pass after it (record
+    docs/adr/2026-11-16-the-arm-and-finish-of-a-receiver-pass.md). The frame
+    budget here and the one on the go command state one value.
+
+    Args:
+        cell_id: The cell, 0 to 32767.
+        condition: The condition of this cell.
+        name: The pass, broadcast or unicast.
+
+    Returns:
+        The fields of the cell command.
+    """
+    return {
+        "cell_id": cell_id,
+        "channel": condition["channel"],
+        "power_set_value": condition["power_set_value"],
+        "payload_bytes": condition["payload_bytes"],
+        "pass": name,
+        "frames": condition["frames"],
+    }
 
 
 def _condition_section(condition: Mapping[str, int]) -> dict[str, Any]:
@@ -548,23 +580,19 @@ def _condition_section(condition: Mapping[str, int]) -> dict[str, Any]:
     }
 
 
-def _unknown_read_back(condition: Mapping[str, int]) -> dict[str, Any]:
-    """States the read-back values of an attempt that reported none.
-
-    The format requires the section, and an invalidated attempt may hold no
-    reply to take it from, so the entry repeats the values that the host
-    asked for and labels them as the node reported them at the time.
+def _read_back_section(reply: Mapping[str, Any]) -> dict[str, Any]:
+    """Labels the values that the receiver reported in its cell reply.
 
     Args:
-        condition: The condition of one cell.
+        reply: The fields of the cell reply of the receiver.
 
     Returns:
-        The read-back section of an invalidated attempt.
+        The read-back section of a cell entry.
     """
     return {
-        "channel": measured(condition["channel"]),
-        "payload_bytes": measured(condition["payload_bytes"]),
-        "power_set_value_read_back": measured(condition["power_set_value"]),
+        "channel": measured(reply["channel"]),
+        "payload_bytes": measured(reply["payload_bytes"]),
+        "power_set_value_read_back": measured(reply["power_set_value_read_back"]),
     }
 
 

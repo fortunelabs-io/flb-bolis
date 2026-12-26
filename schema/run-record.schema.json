@@ -281,7 +281,7 @@
     "cell": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["cell_id", "pass", "valid", "condition", "read_back"],
+      "required": ["cell_id", "pass", "valid", "condition"],
       "properties": {
         "cell_id": {
           "description": "The cell that the control line and the frame header both carry. The frame header holds it in fifteen bits.",
@@ -308,7 +308,7 @@
           }
         },
         "read_back": {
-          "description": "The values that a node reported in its cell reply. The transmit power states what the radio reports rather than what the host asked for.",
+          "description": "The values that the receiver reported in its cell reply. The transmit power states what the radio reports rather than what the host asked for. An attempt whose receiver reported no value has no such section.",
           "type": "object",
           "additionalProperties": false,
           "required": ["channel", "payload_bytes", "power_set_value_read_back"],
@@ -326,7 +326,7 @@
       },
       "allOf": [
         {
-          "$comment": "An attempt that the run invalidated names its cause, states no loss quantity, and states the counters of a node only when that node answered its stats command.",
+          "$comment": "An attempt that the run invalidated names its cause, states no loss quantity, states the counters of a node only when that node answered its stats command, and states the read-back values only when the receiver accepted its cell command.",
           "if": {
             "properties": { "valid": { "const": false } },
             "required": ["valid"]
@@ -342,7 +342,7 @@
             }
           },
           "else": {
-            "required": ["sender", "receiver"],
+            "required": ["read_back", "sender", "receiver"],
             "not": { "required": ["invalid_reason"] }
           }
         },
