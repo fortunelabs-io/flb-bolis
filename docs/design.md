@@ -70,6 +70,20 @@ A user who needs a specific ESP-IDF version or sdkconfig replaces step 3 with a 
 
 `--run-id` states the run ID of the run, and `--pair` states the run ID of the other run of a verification pair. Each one takes an unsigned integer of 32 bits. A run that states no `--run-id` draws one, and a run that states no `--pair` writes `null` into `verification_pair_run_id`. The host refuses a stated run ID that a record of the output directory already names, a value outside 0 to 4294967295 in either option, and a `--pair` equal to the run ID of the same run ([`2026-12-04-the-stated-run-id-and-the-pair-link.md`](./adr/2026-12-04-the-stated-run-id-and-the-pair-link.md)).
 
+**The display of a run.** `bolis run` states the run before its first cell: both nodes, the baseline, the plan, the expected duration, and the output directory. It warns there about an empty geometry. During the sweep, the display has one of three forms.
+
+| Form | Applies | Output during the sweep |
+|---|---|---|
+| Live | On a terminal | One line that redraws. It states the cell, the percentage, the condition, the elapsed time, and the time left |
+| Plain | With `--plain`, on a stream that is not a terminal, or when `TERM` is `dumb` | One complete line per cell, with no control character |
+| Quiet | With `--quiet` | Nothing. The command prints the result and the errors alone |
+
+The display goes to stderr, and the result goes to stdout. A retried pass, an invalid cell, and a cell with 0 received packets each leave one line that stays. The line states what happened and what Bolis does next, and it names no cause. The display states no loss by condition, because a user who sees loss during a sweep can stop a run whose result looks bad, and this biases the runs that remain.
+
+The percentage and the time left follow the expected duration of each cell. That duration is the airtime of section 6 and a fixed time of 1.8 s per pass `[proposal]`. The time left also follows the measured pace of the run. If the sender writes nothing for 2 s `[proposal]`, the live line states that the host waits for it. The liveness timeout of section 5.2 still decides the pass.
+
+The orchestrator reports the events of a run to an observer, and the display is that observer. It sends no command to a node. If an event raises inside the display, the display turns off and the sweep continues. `rich` draws the live line. The host package names it as a direct dependency, and `esptool` already installs it.
+
 `bolis pair <record> <record>` reads the run records of the two runs of a verification pair and prints the verdict that section 9 defines. It opens no port and writes no file. It exits with status 0 for a pair that passes, with status 3 for a pair that does not pass, and with status 1 when the two records have no verdict.
 
 ## 5. The firmware

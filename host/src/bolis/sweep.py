@@ -11,6 +11,7 @@ This module computes a plan only. It makes no serial access and no network
 access, and it writes no run record.
 """
 
+import math
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -27,6 +28,22 @@ CHANNELS: tuple[int, ...] = tuple(range(CHANNEL_MIN, CHANNEL_MAX + 1))
 # The 11 transmit power set values, which quantize to 2 to 20 dBm (thinkbook
 # section 4 and section 8).
 POWER_SET_VALUES: tuple[int, ...] = (8, 20, 28, 34, 44, 52, 56, 60, 66, 72, 80)
+
+# The transmit power of each set value, in dBm, from the mapping table that
+# esp_wifi.h states for esp_wifi_set_max_tx_power in ESP-IDF v5.5.
+POWER_DBM: dict[int, int] = {
+    8: 2,
+    20: 5,
+    28: 7,
+    34: 8,
+    44: 11,
+    52: 13,
+    56: 14,
+    60: 15,
+    66: 16,
+    72: 18,
+    80: 20,
+}
 
 # The packet payload limit L, in bytes (thinkbook section 3.1). L_V1 selects
 # the v1.0 payload list with --limit 250. L_V2 is the default. The limit
@@ -63,6 +80,21 @@ VISITS_PER_CONDITION = 3
 # Frames that one pass sends per cell, at 1 Mbps (decision 2, thinkbook
 # section 8, citing section 3.7).
 FRAMES_PER_CELL = 2000
+
+# The airtime model of one frame at 1 Mbps, where one bit takes one
+# microsecond (thinkbook section 3): T(p) = 192 us + 8 * B(p), with
+# B(p) = 36 + p + 7 * ceil(p / 250) bytes.
+_PREAMBLE_US = 192
+_FRAME_OVERHEAD_BYTES = 36
+_ELEMENT_OVERHEAD_BYTES = 7
+_ELEMENT_BYTES = 250
+_BITS_PER_BYTE = 8
+_US_PER_S = 1_000_000
+
+# The time of one pass beyond its airtime, in seconds: the settle time, the
+# commands, and the wait for the channel. The runs of 2026-12-21, 2026-12-24,
+# and 2026-12-25 took 1.7 to 1.9 s per cell beyond the airtime of their plans.
+PASS_FIXED_S = 1.8  # [proposal]
 
 
 class BolisSweepError(BolisError):
@@ -232,6 +264,63 @@ def payload_bytes_for_limit(payload_limit_bytes: int) -> tuple[int, ...]:
         f"the payload limit is {payload_limit_bytes} bytes. ESP-NOW defines "
         "250 bytes for v1.0 or 1470 bytes for v2.0."
     )
+
+
+def airtime_us(frame_bytes: int) -> int:
+    """Computes the airtime of one frame at 1 Mbps (thinkbook section 3).
+
+    Args:
+        frame_bytes: The payload of the frame, header included, in bytes. It
+            is 1 or more.
+
+    Returns:
+        The airtime, in microseconds.
+    """
+    elements = math.ceil(frame_bytes / _ELEMENT_BYTES)
+    on_air_bytes = (
+        _FRAME_OVERHEAD_BYTES + frame_bytes + _ELEMENT_OVERHEAD_BYTES * elements
+    )
+    return _PREAMBLE_US + _BITS_PER_BYTE * on_air_bytes
+
+
+def pass_airtime_s(payload_bytes: int, payload_limit_bytes: int, frames: int) -> float:
+    """Computes the airtime of one pass of a cell.
+
+    A message divides into its frames as evenly as it can, and a pass sends
+    whole messages only (decisions
+    2026-11-16-the-mapping-of-a-message-to-its-frames.md and
+    2026-11-13-the-sending-loop-of-a-pass.md).
+
+    Args:
+        payload_bytes: The payload size of the cell, in bytes.
+        payload_limit_bytes: The packet payload limit L, 250 or 1470.
+        frames: The frame budget of the pass.
+
+    Returns:
+        The airtime of every frame that the pass sends, in seconds.
+    """
+    fragments = math.ceil(payload_bytes / payload_limit_bytes)
+    smaller_bytes, longer_frames = divmod(payload_bytes, fragments)
+    message_us = longer_frames * airtime_us(smaller_bytes + 1) + (
+        fragments - longer_frames
+    ) * airtime_us(smaller_bytes)
+    return (frames // fragments) * message_us / _US_PER_S
+
+
+def expected_pass_s(cell: Cell, plan: CellPlan) -> float:
+    """Estimates how long one pass of a cell takes on a bench.
+
+    Args:
+        cell: The cell of the plan.
+        plan: The plan that holds the payload limit and the frame budget.
+
+    Returns:
+        The airtime of the pass and the fixed time beside it, in seconds.
+    """
+    airtime_s = pass_airtime_s(
+        cell.payload_bytes, plan.payload_limit_bytes, plan.frames_per_cell
+    )
+    return airtime_s + PASS_FIXED_S
 
 
 def _baseline_cell(baseline: Baseline) -> Cell:

@@ -6,11 +6,13 @@ order of the commands and the record that the run produces.
 """
 
 import re
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import pytest
 from examples import EXPECTED_BINS
 
+from bolis import BolisError
 from bolis.orchestrator import (
     BROADCAST,
     CELL_ATTEMPTS,
@@ -53,6 +55,9 @@ MESSAGES_SENT = 2000
 MESSAGES_COMPLETE = 1987
 CALLBACK_FAILED = 3
 
+# The frame count of the one progress reply of a scripted pass.
+HALF_PASS = 1000
+
 
 class FakeReply:
     """One decoded reply, with the fields that a node stated."""
@@ -91,9 +96,15 @@ class FakeTransport:
                 raise answer
         return FakeReply(dict(answer))
 
-    def run_pass(self, fields: dict[str, Any], on_progress: object = None) -> FakeReply:
-        """Records one go command and returns its scripted reply."""
+    def run_pass(
+        self,
+        fields: dict[str, Any],
+        on_progress: Callable[[FakeReply], None] | None = None,
+    ) -> FakeReply:
+        """Records one go command, reports half of it, and returns its reply."""
         self.sent.append(("go", dict(fields)))
+        if on_progress is not None:
+            on_progress(FakeReply({"done": False, "frames_sent": HALF_PASS}))
         answer = self.replies.get("go", {})
         if isinstance(answer, Exception):
             raise answer
@@ -494,3 +505,94 @@ def test_a_declared_entry_that_the_user_left_out_is_empty() -> None:
 def _plan() -> CellPlan:
     """Builds one default plan for the setup section."""
     return build_plan(None, PAYLOAD_LIMIT_BYTES_V2, seed=2196111516)
+
+
+class RecordingObserver:
+    """An observer that keeps every event, and that fails on request."""
+
+    def __init__(self, fail_on: str = "") -> None:
+        """Names the event that raises, or none."""
+        self.fail_on = fail_on
+        self.events: list[tuple[Any, ...]] = []
+
+    def _take(self, name: str, *details: object) -> None:
+        self.events.append((name, *details))
+        if name == self.fail_on:
+            raise ValueError(name)
+
+    def cell_started(self, cell_id: int) -> None:
+        """Keeps the start of a cell."""
+        self._take("started", cell_id)
+
+    def pass_progress(self, cell_id: int, name: str, frames_sent: int | None) -> None:
+        """Keeps one reply of a pass."""
+        self._take("progress", cell_id, name, frames_sent)
+
+    def pass_retried(self, cell_id: int, name: str, error: BolisError) -> None:
+        """Keeps one retry."""
+        self._take("retried", cell_id, name, type(error))
+
+    def cell_finished(self, cell_id: int, entries: Sequence[Mapping[str, Any]]) -> None:
+        """Keeps the end of a cell."""
+        self._take("finished", cell_id, [entry["valid"] for entry in entries])
+
+    def turn_off(self, error: Exception) -> None:
+        """Keeps the failure that ended the observation."""
+        self.events.append(("off", str(error)))
+
+
+def test_the_observer_sees_each_event_of_a_cell() -> None:
+    """A cell states its start, each reply of each pass, and its end."""
+    sender, receiver = pair()
+    observer = RecordingObserver()
+
+    Orchestrator(sender, receiver, sleep=lambda _s: None, observer=observer).run_cell(
+        5, CONDITION, UNICAST
+    )
+
+    assert observer.events == [
+        ("started", 5),
+        ("progress", 5, BROADCAST, HALF_PASS),
+        ("progress", 5, BROADCAST, PACKETS_SENT),
+        ("progress", 5, UNICAST, HALF_PASS),
+        ("progress", 5, UNICAST, PACKETS_SENT),
+        ("finished", 5, [True, True]),
+    ]
+
+
+def test_the_observer_sees_a_retry_and_an_invalid_cell() -> None:
+    """A pass that fails twice states one retry and one invalid entry."""
+    sender, receiver = pair(sender_extra={"go": BolisPassSilentError(3, 3.0, 700)})
+    observer = RecordingObserver()
+
+    Orchestrator(sender, receiver, sleep=lambda _s: None, observer=observer).run_cell(
+        0, CONDITION, BROADCAST
+    )
+
+    kinds = [event for event in observer.events if event[0] != "progress"]
+    assert kinds == [
+        ("started", 0),
+        ("retried", 0, BROADCAST, BolisPassSilentError),
+        ("finished", 0, [False]),
+    ]
+
+
+@pytest.mark.parametrize("event", ["started", "progress", "retried", "finished"])
+def test_an_observer_that_fails_does_not_stop_the_run(event: str) -> None:
+    """The failure turns the observer off, and the cell keeps its entry."""
+    observer = RecordingObserver(fail_on=event)
+    failing_go = [BolisNodeResetError(3), {"done": True, "frames_sent": PACKETS_SENT}]
+    watched = pair(sender_extra={"go": list(failing_go)})
+    alone = pair(sender_extra={"go": list(failing_go)})
+
+    entries = Orchestrator(*watched, sleep=lambda _s: None, observer=observer).run_cell(
+        0, CONDITION, BROADCAST
+    )
+    expected = Orchestrator(*alone, sleep=lambda _s: None).run_cell(
+        0, CONDITION, BROADCAST
+    )
+
+    assert entries == expected
+    assert [line.sent for line in watched] == [line.sent for line in alone]
+    assert observer.events[-2:] == [observer.events[-2], ("off", event)]
+    assert observer.events[-2][0] == event

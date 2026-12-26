@@ -21,6 +21,7 @@ the verdict of the pair (decision
 """
 
 import argparse
+import os
 import random
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -60,8 +61,9 @@ DEFAULT_MODE = "broadcast"
 # The five entries of the declared section of thinkbook section 9, in the
 # order the record states them. The schema requires every key and accepts
 # empty text, so a user who declares nothing still writes a valid record. A
-# verification pair needs the geometry, so the run prints a note when the
-# whole section is empty (decision 2026-10-01-reproducibility-verification.md).
+# verification pair needs the geometry, so the run prints a note before its
+# first cell when the whole section is empty (decision
+# 2026-10-01-reproducibility-verification.md).
 DECLARED_KEYS = ("distance", "orientation", "antenna", "enclosure", "surroundings")
 
 # The power-save mode of both nodes. The component always disables power save,
@@ -127,6 +129,8 @@ class RunArgs:
         run_id: The run ID that the user stated, or None to draw one.
         pair_run_id: The run ID of the other run of the verification pair, or
             None when this run belongs to no pair.
+        plain: Whether the progress uses one complete line per cell.
+        quiet: Whether the command prints the result and the errors alone.
     """
 
     sender_port: str
@@ -140,6 +144,8 @@ class RunArgs:
     declared_text: Mapping[str, str]
     run_id: int | None
     pair_run_id: int | None
+    plain: bool
+    quiet: bool
 
 
 def validate_channel(value: int) -> int:
@@ -427,6 +433,20 @@ def build_parser() -> argparse.ArgumentParser:
             "working directory."
         ),
     )
+    output_form = run_parser.add_mutually_exclusive_group()
+    output_form.add_argument(
+        "--plain",
+        action="store_true",
+        help=(
+            "Write one complete line per cell and redraw nothing. This is the "
+            "default when the output is not a terminal."
+        ),
+    )
+    output_form.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Print the result and the errors alone.",
+    )
     for key in DECLARED_KEYS:
         run_parser.add_argument(
             f"--{key}",
@@ -483,6 +503,8 @@ def _parse_run_args(parsed: argparse.Namespace) -> RunArgs:
         declared_text={key: cast(str, getattr(parsed, key)) for key in DECLARED_KEYS},
         run_id=run_id,
         pair_run_id=pair_run_id,
+        plain=cast(bool, parsed.plain),
+        quiet=cast(bool, parsed.quiet),
     )
 
 
@@ -564,27 +586,6 @@ def format_plan(plan: CellPlan, plan_name: str, mode: str) -> str:
         for index, cell in enumerate(plan.cells, start=1)
     )
     return "\n".join(lines)
-
-
-def summarize_plan(plan: CellPlan, plan_name: str) -> str:
-    """States a cell plan in one sentence, for a message that carries no table.
-
-    Args:
-        plan: The cell plan to summarize.
-        plan_name: One of PLAN_CHOICES, which names the plan kind.
-
-    Returns:
-        The summary, with a label on every number.
-    """
-    baseline_source = "the fallback" if plan.is_fallback_baseline else "the configured"
-    return (
-        f"The {plan_name} plan holds {len(plan.cells)} cells {CONFIGURED} around "
-        f"{baseline_source} baseline of channel {plan.baseline.channel} "
-        f"{CONFIGURED}, power set value {plan.baseline.power_set_value} "
-        f"{CONFIGURED}, and payload {plan.baseline.payload_bytes} bytes "
-        f"{CONFIGURED}, with seed {plan.seed} {CONFIGURED} and "
-        f"{plan.frames_per_cell} frames per cell {CONFIGURED}."
-    )
 
 
 def format_node(role: str, port: str, hello: Hello) -> str:
@@ -705,6 +706,7 @@ def _run_run(parsed: argparse.Namespace) -> int:
     # These modules land here rather than at the top, because --print-plan
     # touches no port and the transport imports pyserial.
     from bolis import transport  # noqa: PLC0415
+    from bolis.console import RunHeader, build_display, choose_form  # noqa: PLC0415
     from bolis.orchestrator import (  # noqa: PLC0415
         Bench,
         Orchestrator,
@@ -714,6 +716,7 @@ def _run_run(parsed: argparse.Namespace) -> int:
         build_nodes,
         build_run,
         build_setup,
+        pass_names,
     )
     from bolis.record import (  # noqa: PLC0415
         prepare_directory,
@@ -732,6 +735,14 @@ def _run_run(parsed: argparse.Namespace) -> int:
     # the first port opens, so a typed pair costs no bench time.
     validate_pair_differs(run_id, args.pair_run_id)
 
+    # The progress goes to stderr, so a user who sends the result to a file
+    # still sees it.
+    names = pass_names(args.mode)
+    form = choose_form(
+        plain=args.plain, quiet=args.quiet, stream=sys.stderr, environ=os.environ
+    )
+    display = build_display(form, plan, names, sys.stderr)
+
     sender_port = transport.open_serial_port(args.sender_port)
     try:
         receiver_port = transport.open_serial_port(args.receiver_port)
@@ -741,14 +752,28 @@ def _run_run(parsed: argparse.Namespace) -> int:
             sender = parse_hello(sender_line.command("hello"))
             receiver = parse_hello(receiver_line.command("hello"))
             require_same_firmware(sender, receiver)
-            print(format_node("sender", args.sender_port, sender))
-            print(format_node("receiver", args.receiver_port, receiver))
-            print(summarize_plan(plan, args.plan))
+            display.introduce(
+                RunHeader(
+                    run_id=run_id,
+                    sender_port=args.sender_port,
+                    sender=sender,
+                    receiver_port=args.receiver_port,
+                    receiver=receiver,
+                    plan=plan,
+                    pass_names=names,
+                    out=args.out.resolve(),
+                    has_geometry=any(args.declared_text.values()),
+                )
+            )
 
             started_at = utc_now()
-            runner = Orchestrator(sender_line, receiver_line)
+            runner = Orchestrator(sender_line, receiver_line, observer=display)
             runner.assign_roles(run_id)
-            entries, stopped_reason = _sweep(runner, plan, args.mode)
+            display.start()
+            try:
+                entries, stopped_reason = _sweep(runner, plan, args.mode)
+            finally:
+                display.close()
             ended_at = utc_now()
         finally:
             receiver_port.close()
@@ -785,12 +810,6 @@ def _run_run(parsed: argparse.Namespace) -> int:
 
     print(f"bolis wrote the run record {path}")
     print(f"bolis wrote the report {report}")
-    if not any(args.declared_text.values()):
-        print(
-            "The declared section is empty. A verification pair needs the "
-            "geometry of the bench, so state it with --distance and the "
-            "options beside it."
-        )
     if stopped_reason is not None:
         print(f"The run stopped early. {stopped_reason}", file=sys.stderr)
         return 1
