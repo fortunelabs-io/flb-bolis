@@ -19,6 +19,14 @@ idf.py -C components/bolis/examples/bench build
 
 The ESP32 is the first supported chip. The build needs ESP-IDF v5.5 or later.
 
+## Show the state on an LED
+
+The example configures no LED. To select the LED of a board, open the `Bolis` menu and set its type and its GPIO number. The README of the component holds the legend of the blink patterns.
+
+```bash
+idf.py -C components/bolis/examples/bench menuconfig
+```
+
 ## Flash and monitor
 
 ```bash

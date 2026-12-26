@@ -484,6 +484,11 @@ jobs:
                     components/bolis/src/bol_json.c
                     components/bolis/src/bol_radio.c
                     components/bolis/src/bol_country.c
+                    components/bolis/src/bol_ledstate.c
+                    components/bolis/src/bol_led.c
+                    components/bolis/src/bol_led_port.c
+                    components/bolis/src/bol_led_plain.c
+                    components/bolis/src/bol_led_addressable.c
                     components/bolis/examples/bench/main/main.c)
           tests=(components/bolis/test/test_bol_frame.c
                  components/bolis/test/test_bol_stats.c
@@ -491,6 +496,7 @@ jobs:
                  components/bolis/test/test_bol_rxcheck.c
                  components/bolis/test/test_bol_json.c
                  components/bolis/test/test_bol_country.c
+                 components/bolis/test/test_bol_ledstate.c
                  components/bolis/test_apps/json/main/test_app_main.c)
 
           "${clang_tidy}" --config-file=.clang-tidy -p build-bench-clang \

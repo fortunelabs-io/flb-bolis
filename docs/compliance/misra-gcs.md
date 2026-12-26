@@ -50,12 +50,13 @@ Each suppression below sits on the line above the code it covers, and each one n
 | Guideline | Places | Basis |
 |---|---|---|
 | Rule 21.6 | 18 | Record D-001. The console module reads and writes the control line through the standard streams |
-| Rule 8.7 | 18 | Note. Another file calls the function, and the addon reads one translation unit at a time |
-| Rule 5.9 | 6 files | Note. The `TEST_CASE` macro of unity builds a function name from `__LINE__`, so two test files collide at one line number |
+| Rule 8.7 | 30 | Note. Another file calls the function, and the addon reads one translation unit at a time |
+| Rule 5.9 | 9 files | Note. The `TEST_CASE` macro of unity builds a function name from `__LINE__`, so two test files collide at one line number |
 | Rule 11.5 | 5 | Note. A port or a task passes its context as `void *` |
 | Rule 8.9 | 2 | Note. The object outlives the function that uses it, or it overruns the stack of the task |
 | Rule 2.5 | 2 | Note. Another translation unit uses the macro, which the addon does not see |
-| Rule 7.2 | 1 | Record D-002. The initializer is an adopted macro |
+| Rule 7.2 | 2 | Record D-002. The initializer is an adopted macro |
+| Rule 10.5 | 2 | Note. The GPIO driver takes an enumeration, and Kconfig states the pin as a number |
 | Rule 10.8 | 1 | Record D-002. The cast sits in the expansion of an adopted assert macro |
 
 The Rule 8.7 suppressions are permanent. Each one covers a function that a module in another file calls, and the addon reads a dump of one translation unit, so it cannot see that caller. An earlier wording stated that the caller arrived in a later change. Those changes landed, and the wording now states the reason that holds.

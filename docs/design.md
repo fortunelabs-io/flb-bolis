@@ -228,6 +228,25 @@ A packet that fails a check reaches no position, no histogram bin, no message, a
 
 **RSSI.** `rssi_min_dbm`, `rssi_mean_dbm`, and `rssi_max_dbm` cover the packets that passed the header check, and the mean is their arithmetic mean. A pass that received no such packet states no RSSI ([`2026-11-13-the-receiving-loop-of-a-pass.md`](./adr/2026-11-13-the-receiving-loop-of-a-pass.md)).
 
+### 5.6 The LED
+
+A node shows its state on an LED, and a build without an LED drives no pin ([`2026-12-26-the-state-of-a-node-on-its-led.md`](./adr/2026-12-26-the-state-of-a-node-on-its-led.md)). The blink pattern carries the meaning, and an addressable LED repeats it in color. The times below carry `[proposal]`.
+
+| State | Pattern | Color |
+|---|---|---|
+| Ready | 100 ms on, 1900 ms off | Green |
+| Sender in a pass | 600 ms on, 600 ms off | Blue |
+| Receiver in a pass | 600 ms on, 200 ms off, 100 ms on, 600 ms off | Yellow |
+| Error | 100 ms on, 100 ms off | Red |
+
+**The events.** The control task states an event, and the LED task derives the state from it. A sender is in a pass while `go` sends its frames. A receiver is in a pass from the arm at `cell` to the finish at `stats`. The pattern of a pass stays for 2 s after the pass, and an armed receiver leaves the LED after 60 s. A failed start is an error until the node restarts. A failed pass is an error until the next `cell` command that succeeds. A command that the node rejects is not an error.
+
+**The task.** The LED task runs at priority 1, below the control task and the receive task. The sending loop and the receive callback never write to the LED.
+
+**The drivers.** A plain LED uses `esp_driver_gpio`, and an addressable LED uses `esp_driver_rmt`. One file names the driver of the configured type, so the linker takes that driver alone. A build without an LED therefore holds no RMT driver, because ESP-IDF stops an application that links it beside the legacy RMT driver.
+
+**The prebuilt images.** An image configures an LED only after a bench trial of its chip, and after a comparison of the loss and the send-to-callback time with the LED and without it. The comparison has not run, so no image configures an LED yet.
+
 ## 6. The sweep
 
 A cell is one condition, which is a channel, a transmit power, and a payload size. A cell runs one pass per mode: a broadcast pass in every run, and a unicast pass after it in a unicast run. Every pass sends $N$ frames at 1 Mbps ([thinkbook section 8](./fortunelabs_bolis_thinkbook.md#8-sweep-design), [`2026-10-01-loss-metric-and-send-mode.md`](./adr/2026-10-01-loss-metric-and-send-mode.md), [`2026-10-01-phy-rate-fixed-at-1-mbps.md`](./adr/2026-10-01-phy-rate-fixed-at-1-mbps.md)).

@@ -19,4 +19,46 @@ menu "Bolis"
             the node ran a release image or a source build. Leave the option off
             for a source build.
 
+    choice BOL_LED_TYPE
+        prompt "LED that shows the state of the node"
+        default BOL_LED_NONE
+        help
+            The node shows its state on this LED: ready, sender in a pass,
+            receiver in a pass, or error. Without an LED, the component drives
+            no pin.
+
+        config BOL_LED_NONE
+            bool "None"
+
+        config BOL_LED_PLAIN
+            bool "Plain LED"
+            help
+                An LED that a level of its pin turns on. It shows the blink
+                pattern of each state and no color.
+
+        config BOL_LED_ADDRESSABLE
+            bool "Addressable LED"
+            help
+                One LED that takes its color as a bit pattern, such as a
+                WS2812. It shows the blink pattern and the color of each state.
+                The component drives it through the RMT driver of ESP-IDF, so
+                the application cannot use the legacy RMT driver.
+    endchoice
+
+    config BOL_LED_GPIO
+        int "GPIO number of the LED"
+        depends on !BOL_LED_NONE
+        range -1 48
+        default 48 if IDF_TARGET_ESP32S3 && BOL_LED_ADDRESSABLE
+        default -1
+        help
+            The pin of the LED. The documentation of the board states it.
+            ESP32-S3-DevKitC uses GPIO48 on v1.0 and GPIO38 on v1.1. With -1,
+            the LED does not start, and the node logs a warning.
+
+    config BOL_LED_ACTIVE_LOW
+        bool "A low level turns the plain LED on"
+        depends on BOL_LED_PLAIN
+        default n
+
 endmenu
