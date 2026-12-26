@@ -574,7 +574,9 @@ def require_same_firmware(sender: Hello, receiver: Hello) -> None:
     """
     if sender.elf_sha256 != receiver.elf_sha256:
         raise BolisProtocolError(
-            "the two nodes run different firmware, so the run stops before the "
-            f"first cell. One node reports ELF SHA-256 {sender.elf_sha256} and "
-            f"the other reports {receiver.elf_sha256}."
+            "the two nodes run different firmware.",
+            detail=(
+                f"The sender reports ELF SHA-256 {sender.elf_sha256}, and the "
+                f"receiver reports {receiver.elf_sha256}."
+            ),
         )

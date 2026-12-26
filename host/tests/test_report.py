@@ -286,7 +286,8 @@ def test_a_failed_attempt_beside_its_rerun_changes_no_report() -> None:
     alone = render(document_with(cells), RECORD_NAME)
     beside = render(document_with(with_failed_attempts(cells)), RECORD_NAME)
 
-    assert "Send-to-callback time of cell 1" in alone
+    # The cells 0 and 1 of the record are the cells 1 and 2 of a reader.
+    assert re.findall(r"Send-to-callback time of cell (\d+)", alone) == ["1", "2"]
     assert link.sub("#/cells/", beside) == link.sub("#/cells/", alone)
 
 

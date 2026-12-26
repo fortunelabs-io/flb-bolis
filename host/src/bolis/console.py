@@ -1,7 +1,9 @@
 """The terminal display of a run.
 
-Holds the text that `bolis run` writes before the sweep, during it, and at its
-end. The display has three forms behind one interface:
+Holds the text of `bolis` without a command, the list of the serial ports, and
+the form of every error. It also holds the text that `bolis run` writes before
+the sweep, during it, and at its end. The display of the sweep has three forms
+behind one interface:
 
 - The live form redraws one line, and it needs a terminal.
 - The plain form writes one complete line per cell, with no control character
@@ -55,7 +57,7 @@ from bolis.sweep import (
     Variable,
     expected_pass_s,
 )
-from bolis.transport import BolisNodeResetError
+from bolis.transport import BolisNodeResetError, UsbPort
 
 # The silence after which the live line states that the host waits, in
 # seconds. A sender replies about once per second during a pass. The liveness
@@ -86,6 +88,35 @@ _VARIABLE_NAMES: Final = {
     "power_set_value": "transmit power",
     "payload_bytes": "payload size",
 }
+
+
+# The letters slant in their shape, because a terminal without an italic font
+# ignores the italic style.
+_LOGO: Final = r"""
+    ____  ____  __    _________
+   / __ )/ __ \/ /   /  _/ ___/
+  / __  / / / / /    / / \__ \
+ / /_/ / /_/ / /____/ / ___/ /
+/_____/\____/_____/___//____/
+""".strip("\n")
+# A light navy blue, which a dark and a light terminal both show. The darker
+# #000080 has a contrast of 1.3 to 1 on black.
+_LOGO_COLOR: Final = "#3B5BDB"
+_LOGO_ORIGIN: Final = "by-Fortunelabs"
+
+_START: Final = """
+Bolis measures frame loss between two ESP32 boards over ESP-NOW.
+
+  1. Connect two boards by USB.
+  2. Write the firmware:   bolis flash /dev/ttyUSB0 /dev/ttyUSB1
+  3. Sweep the link:       bolis run /dev/ttyUSB0 /dev/ttyUSB1
+  4. Open the report that step 3 names.
+
+Run "bolis <command> --help" for every option.
+""".strip("\n")
+
+# The ports that a command on two boards needs.
+_PORT_COUNT: Final = 2
 
 
 class Form(Enum):
@@ -361,6 +392,105 @@ class Progress:
         """Returns whether the cell that runs wrote nothing for STALL_S."""
         reply_at = self._reply_at
         return reply_at is not None and self._clock() - reply_at >= STALL_S
+
+
+def show_start(stream: TextIO, environ: Mapping[str, str]) -> None:
+    """Shows what Bolis does and the steps of a first run.
+
+    The logo appears on a terminal alone, because it states nothing that the
+    text below it does not state.
+
+    Args:
+        stream: The stream that takes the text.
+        environ: The environment variables of the process.
+    """
+    if stream.isatty() and environ.get("TERM") != "dumb":
+        # rich reads NO_COLOR itself.
+        console = Console(file=stream, highlight=False)
+        console.print(Text(_LOGO, style=f"bold {_LOGO_COLOR}"), no_wrap=True)
+        console.print(Text(_LOGO_ORIGIN, style="bold white"))
+        console.print()
+    print(_START, file=stream)
+
+
+def port_lines(ports: Sequence[UsbPort]) -> list[str]:
+    """Builds the list of the USB serial ports of this machine.
+
+    Args:
+        ports: The ports, in the order of the list.
+
+    Returns:
+        The lines, which state it when no port exists.
+    """
+    if not ports:
+        return ["This machine has no USB serial port."]
+    width = max(len(port.device) for port in ports)
+    return [
+        "USB serial ports on this machine:",
+        *(f"  {port.device:<{width}}   {port.description}" for port in ports),
+    ]
+
+
+def missing_ports_lines(
+    command: str, typed_port: str | None, ports: Sequence[UsbPort]
+) -> list[str]:
+    """Builds the answer to a command that names fewer than two ports.
+
+    Args:
+        command: The command, such as run.
+        typed_port: The one port that the user named, or None.
+        ports: The USB serial ports of this machine.
+
+    Returns:
+        The lines, with a command to copy when the machine has two ports.
+    """
+    lines = [
+        f"bolis {command} needs two serial ports: the sender, then the receiver.",
+        "",
+        *port_lines(ports),
+        "",
+    ]
+    devices = [port.device for port in ports]
+    if len(devices) < _PORT_COUNT:
+        missing = "the second board" if devices else "both boards"
+        return [
+            *lines,
+            f"Connect {missing} by USB, and run the command again. If a connected",
+            "board is not in the list, use a USB cable that carries data.",
+        ]
+    if typed_port in devices:
+        # The port that the user named stays the sender.
+        devices.remove(typed_port)
+        devices.insert(0, typed_port)
+    if len(devices) > _PORT_COUNT:
+        lines.append("If your boards use other ports, replace the two in this command.")
+    return [*lines, f"Try:  bolis {command} {devices[0]} {devices[1]}"]
+
+
+def error_lines(error: BolisError, ports: Sequence[UsbPort] | None = None) -> list[str]:
+    """Builds the lines of an error in the order that a user needs them.
+
+    The order is what failed, what Bolis did with the data, what the user can
+    do, and what the system reported.
+
+    Args:
+        error: The error.
+        ports: The USB serial ports of this machine, for an error about a port,
+            or None.
+
+    Returns:
+        The lines. An error without the last three parts is one line.
+    """
+    lines = [f"bolis: {error.message}"]
+    if error.outcome:
+        lines.append(error.outcome)
+    if error.action:
+        lines += error.action.splitlines()
+    if ports is not None:
+        lines += ["", *port_lines(ports), ""]
+    if error.detail:
+        lines.append(error.detail)
+    return lines
 
 
 def header_lines(header: RunHeader, expected_s: float) -> list[str]:

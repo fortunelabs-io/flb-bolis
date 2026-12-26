@@ -32,6 +32,7 @@ from bolis.console import (
     RunHeader,
     build_display,
     choose_form,
+    error_lines,
     format_about,
     format_condition,
     format_duration,
@@ -39,8 +40,10 @@ from bolis.console import (
     format_power,
     header_lines,
     live_line,
+    missing_ports_lines,
     printable,
     result_lines,
+    show_start,
     stopped_lines,
 )
 from bolis.protocol import Hello
@@ -54,7 +57,7 @@ from bolis.sweep import (
     build_plan,
     expected_pass_s,
 )
-from bolis.transport import BolisNodeResetError, BolisPassSilentError
+from bolis.transport import BolisNodeResetError, BolisPassSilentError, UsbPort
 
 LIMIT = 1470
 FRAMES = 2000
@@ -852,3 +855,135 @@ def test_the_wait_for_the_sender_states_the_rest_of_its_pass() -> None:
 def test_a_duration_reads_in_words(duration_s: float, text: str) -> None:
     """The end of a run states a measured time to the second."""
     assert format_duration(duration_s) == text
+
+
+START = """\
+Bolis measures frame loss between two ESP32 boards over ESP-NOW.
+
+  1. Connect two boards by USB.
+  2. Write the firmware:   bolis flash /dev/ttyUSB0 /dev/ttyUSB1
+  3. Sweep the link:       bolis run /dev/ttyUSB0 /dev/ttyUSB1
+  4. Open the report that step 3 names.
+
+Run "bolis <command> --help" for every option.
+"""
+
+# One line of the logo that holds no other text.
+LOGO_LINE = "/_____/\\____/_____/___//____/"
+# Bold light navy blue, as a terminal with 24-bit color takes it.
+NAVY_BLUE = "\x1b[1;38;2;59;91;219m"
+
+
+@pytest.mark.parametrize(
+    ("is_terminal", "term"), [(False, "xterm-256color"), (True, "dumb")]
+)
+def test_the_start_text_stands_alone_without_a_terminal(
+    *, is_terminal: bool, term: str
+) -> None:
+    """A pipe and a simple terminal get the text and no logo."""
+    stream = Terminal(is_terminal=is_terminal)
+
+    show_start(stream, {"TERM": term})
+
+    assert stream.getvalue() == START
+
+
+def test_the_start_shows_the_logo_on_a_terminal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The logo is light navy blue, and NO_COLOR removes the color."""
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.setenv("COLORTERM", "truecolor")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    stream = Terminal(is_terminal=True)
+    show_start(stream, {"TERM": "xterm-256color"})
+    text = stream.getvalue()
+    assert f"{NAVY_BLUE}{LOGO_LINE}" in text
+    assert "by-Fortunelabs" in text
+    assert text.endswith(START)
+
+    monkeypatch.setenv("NO_COLOR", "1")
+    stream = Terminal(is_terminal=True)
+    show_start(stream, {"TERM": "xterm-256color"})
+    assert LOGO_LINE in stream.getvalue()
+    assert NAVY_BLUE not in stream.getvalue()
+
+
+def usb_ports(count: int) -> list[UsbPort]:
+    """Builds the ports of some boards."""
+    return [UsbPort(f"/dev/ttyUSB{index}", "USB Serial") for index in range(count)]
+
+
+def test_missing_ports_read_as_the_specification_states() -> None:
+    """The answer lists the ports and ends with a command to copy."""
+    assert missing_ports_lines("run", None, usb_ports(2)) == [
+        "bolis run needs two serial ports: the sender, then the receiver.",
+        "",
+        "USB serial ports on this machine:",
+        "  /dev/ttyUSB0   USB Serial",
+        "  /dev/ttyUSB1   USB Serial",
+        "",
+        "Try:  bolis run /dev/ttyUSB0 /dev/ttyUSB1",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("typed", "count", "expected"),
+    [
+        ("/dev/ttyUSB1", 2, "Try:  bolis run /dev/ttyUSB1 /dev/ttyUSB0"),
+        ("/dev/ttyUSB2", 3, "Try:  bolis run /dev/ttyUSB2 /dev/ttyUSB0"),
+        ("/dev/absent", 2, "Try:  bolis run /dev/ttyUSB0 /dev/ttyUSB1"),
+    ],
+)
+def test_a_port_that_the_user_named_stays_the_sender(
+    typed: str, count: int, expected: str
+) -> None:
+    """The command to copy keeps a named port that this machine has."""
+    lines = missing_ports_lines("run", typed, usb_ports(count))
+
+    assert lines[-1] == expected
+    assert any("use other ports" in line for line in lines) == (count > 2)  # noqa: PLR2004
+
+
+@pytest.mark.parametrize(
+    ("count", "listed", "missing"),
+    [
+        (0, "This machine has no USB serial port.", "Connect both boards by USB"),
+        (1, "  /dev/ttyUSB0   USB Serial", "Connect the second board by USB"),
+    ],
+)
+def test_fewer_than_two_boards_draw_no_command(
+    count: int, listed: str, missing: str
+) -> None:
+    """A command with an absent port would fail, so the answer asks for a cable."""
+    lines = missing_ports_lines("flash", None, usb_ports(count))
+    text = "\n".join(lines)
+
+    assert listed in lines
+    assert missing in text
+    assert "Try:" not in text
+    assert max(len(line) for line in lines) <= TERMINAL_COLUMNS
+
+
+def test_an_error_states_its_parts_in_one_order() -> None:
+    """The order is what failed, the data, the next step, and the system."""
+    error = BolisError(
+        "the port did not open.",
+        outcome="Bolis wrote no file.",
+        action="Check the cable.\nRun the command again.",
+        detail="The system reported: denied",
+    )
+
+    assert error_lines(error) == [
+        "bolis: the port did not open.",
+        "Bolis wrote no file.",
+        "Check the cable.",
+        "Run the command again.",
+        "The system reported: denied",
+    ]
+    listed = error_lines(error, usb_ports(1))
+    assert "  /dev/ttyUSB0   USB Serial" in listed
+    assert listed[-1] == "The system reported: denied"
+    assert error_lines(BolisError("one part.")) == ["bolis: one part."]
+    # A run record holds the text of the error, and it needs no advice.
+    assert str(error) == "the port did not open. The system reported: denied"
