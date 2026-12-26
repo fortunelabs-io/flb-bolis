@@ -870,8 +870,8 @@ Run "bolis <command> --help" for every option.
 
 # One line of the logo that holds no other text.
 LOGO_LINE = "/_____/\\____/_____/___//____/"
-# Bold navy blue, as a terminal with 24-bit color takes it.
-NAVY_BLUE = "\x1b[1;38;2;0;0;128m"
+# Bold light navy blue, as a terminal with 24-bit color takes it.
+NAVY_BLUE = "\x1b[1;38;2;59;91;219m"
 
 
 @pytest.mark.parametrize(
@@ -891,7 +891,7 @@ def test_the_start_text_stands_alone_without_a_terminal(
 def test_the_start_shows_the_logo_on_a_terminal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The logo is navy blue, its origin is white, and NO_COLOR removes both colors."""
+    """The logo is light navy blue, and NO_COLOR removes the color."""
     monkeypatch.setenv("TERM", "xterm-256color")
     monkeypatch.setenv("COLORTERM", "truecolor")
     monkeypatch.delenv("NO_COLOR", raising=False)

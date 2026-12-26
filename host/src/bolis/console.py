@@ -99,8 +99,9 @@ _LOGO: Final = r"""
  / /_/ / /_/ / /____/ / ___/ /
 /_____/\____/_____/___//____/
 """.strip("\n")
-# Navy blue.
-_LOGO_COLOR: Final = "#000080"
+# A light navy blue, which a dark and a light terminal both show. The darker
+# #000080 has a contrast of 1.3 to 1 on black.
+_LOGO_COLOR: Final = "#3B5BDB"
 _LOGO_ORIGIN: Final = "by-Fortunelabs"
 
 _START: Final = """
