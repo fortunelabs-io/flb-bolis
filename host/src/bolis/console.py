@@ -473,16 +473,21 @@ class RunDisplay:
     def cell_finished(self, cell_id: int, entries: Sequence[Mapping[str, Any]]) -> None:
         """States what a cell leaves behind, and moves past it.
 
+        A failed attempt that a rerun replaced leaves no line here, because
+        the retry already left one.
+
         Args:
             cell_id: The cell, 0 to 32767.
-            entries: One entry per pass, as the run record holds them.
+            entries: One entry per attempt, as the run record holds them.
         """
         self._progress.finish_cell()
-        for entry in entries:
+        # The last attempt of a pass is the one that stands.
+        standing = {entry["pass"]: entry for entry in entries}.values()
+        for entry in standing:
             line = _entry_line(cell_id, entry)
             if line is not None:
                 self._write(line)
-        self._write_cell(all(entry["valid"] for entry in entries))
+        self._write_cell(all(entry["valid"] for entry in standing))
 
     def turn_off(self, error: Exception) -> None:
         """Ends the display after an event raised. It never raises.

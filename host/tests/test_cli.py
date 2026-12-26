@@ -32,6 +32,7 @@ from bolis.cli import (
 from bolis.console import Form
 from bolis.protocol import PROTO_VERSION, decode_reply
 from bolis.sweep import Baseline
+from bolis.transport import BolisPassSilentError
 
 # The literal values below come from thinkbook section 8, decision
 # 2026-10-01-local-one-variable-sweep.md, and decision
@@ -397,6 +398,7 @@ class _FakeLine:
         self.hello = hello if hello is not None else hello_line()
         self.refuse_cell_from = -1
         self.cells_seen = 0
+        self.silent_cell = -1
         self.sent: list[tuple[str, dict[str, object]]] = []
 
     def command(self, name: str, fields: dict[str, object] | None = None) -> object:
@@ -429,6 +431,8 @@ class _FakeLine:
     def run_pass(self, fields: dict[str, object], on_progress: object = None) -> object:
         """Answers the go command with a finished pass."""
         self.sent.append(("go", dict(fields)))
+        if fields["cell_id"] == self.silent_cell:
+            raise BolisPassSilentError(len(self.sent), 3.0, 700)
         return _FakeReply(
             {
                 "cell_id": fields["cell_id"],
@@ -442,6 +446,7 @@ def attach_fake_nodes(
     monkeypatch: pytest.MonkeyPatch,
     hellos: tuple[str, str] | None = None,
     refuse_cell_from: int = -1,
+    silent_cell: int = -1,
 ) -> dict[str, _FakeLine]:
     """Gives the run two nodes that answer from a script and hold no device.
 
@@ -451,6 +456,8 @@ def attach_fake_nodes(
             one matched pair.
         refuse_cell_from: The cell command, counting from 1, at which the
             sender refuses. A negative value refuses none.
+        silent_cell: The cell, counting from 0, whose every pass falls silent.
+            A negative value silences none.
 
     Returns:
         The two transports, by role.
@@ -466,6 +473,7 @@ def attach_fake_nodes(
         line = _FakeLine(port, hello)
         if line.role == "sender":
             line.refuse_cell_from = refuse_cell_from
+            line.silent_cell = silent_cell
         lines[line.role] = line
         return line
 
@@ -660,6 +668,30 @@ def test_a_run_that_loses_a_node_keeps_the_cells_that_ran(
     )
     assert document["run"]["status"] == "stopped"
     assert "stopped the run" in document["run"]["stopped_reason"]
+
+
+def test_a_pass_that_falls_silent_twice_stops_the_run(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """The run stops at the rerun, and the record holds both of its attempts."""
+    attach_fake_nodes(monkeypatch, silent_cell=2)
+
+    status = main(["run", *PORTS, "--out", str(tmp_path)])
+
+    assert status == 1
+    assert "stopped early" in capsys.readouterr().err
+    document = json.loads(
+        next(iter(sorted(tmp_path.glob("*.json")))).read_text(encoding="utf-8")
+    )
+    assert document["run"]["status"] == "stopped"
+    assert "cell 2 stopped the run" in document["run"]["stopped_reason"]
+    assert "700 frames" in document["run"]["stopped_reason"]
+    assert [(entry["cell_id"], entry["valid"]) for entry in document["cells"]] == [
+        (0, True),
+        (1, True),
+        (2, False),
+        (2, False),
+    ]
 
 
 def test_a_run_notes_an_empty_declared_section(

@@ -18,6 +18,7 @@ from bolis.orchestrator import (
     CELL_ATTEMPTS,
     UNICAST,
     Bench,
+    BolisCellStoppedError,
     BolisRunError,
     Orchestrator,
     build_cells,
@@ -27,10 +28,14 @@ from bolis.orchestrator import (
     build_run,
     build_setup,
 )
-from bolis.protocol import Hello
+from bolis.protocol import BolisNodeError, Hello
 from bolis.record import validate_record
 from bolis.sweep import PAYLOAD_LIMIT_BYTES_V2, CellPlan, build_plan
-from bolis.transport import BolisNodeResetError, BolisPassSilentError
+from bolis.transport import (
+    BolisNodeResetError,
+    BolisPassSilentError,
+    BolisTimeoutError,
+)
 
 # Six hexadecimal pairs joined by colons. A role reply carries a MAC address,
 # and no record may state one.
@@ -113,6 +118,33 @@ class FakeTransport:
             if isinstance(answer, Exception):
                 raise answer
         return FakeReply(dict(answer))
+
+
+class ForgetfulTransport(FakeTransport):
+    """A sender that loses its role in a reset and refuses a cell without one."""
+
+    has_role = False
+
+    def command(self, name: str, fields: dict[str, Any] | None = None) -> FakeReply:
+        """Answers as `bol_node_set_cell` does, which needs a role."""
+        if name == "role":
+            self.has_role = True
+        if name == "cell" and not self.has_role:
+            self.sent.append((name, dict(fields or {})))
+            raise BolisNodeError("cell", len(self.sent), "ESP_ERR_INVALID_STATE")
+        return super().command(name, fields)
+
+    def run_pass(
+        self,
+        fields: dict[str, Any],
+        on_progress: Callable[[FakeReply], None] | None = None,
+    ) -> FakeReply:
+        """Drops the role when the script of the pass holds a failure."""
+        try:
+            return super().run_pass(fields, on_progress)
+        except (BolisNodeResetError, BolisPassSilentError):
+            self.has_role = False
+            raise
 
 
 def sender_stats(**overrides: object) -> dict[str, Any]:
@@ -373,33 +405,99 @@ def test_the_frame_count_comes_from_the_reply_that_ended_the_pass() -> None:
     assert entry["sender"]["frames_sent"] == {"value": 1999, "label": "measured"}
 
 
-def test_a_node_that_resets_invalidates_the_attempt_and_runs_it_again() -> None:
-    """Thinkbook section 11 reruns a cell that a reset interrupted."""
-    sender, receiver = pair(
-        sender_extra={
-            "go": [
-                BolisNodeResetError(3),
-                {"cell_id": 0, "done": True, "frames_sent": PACKETS_SENT},
-            ]
-        }
+# The two failures that invalidate an attempt.
+FAILED_ATTEMPTS = (BolisNodeResetError(3), BolisPassSilentError(3, 3.0, 700))
+
+
+def one_failed_go(error: BolisError) -> list[Any]:
+    """Scripts a pass that fails once and then runs to its end."""
+    return [error, {"cell_id": 0, "done": True, "frames_sent": PACKETS_SENT}]
+
+
+@pytest.mark.parametrize("error", FAILED_ATTEMPTS)
+def test_a_node_that_resets_takes_its_role_again_before_the_rerun(
+    error: BolisError,
+) -> None:
+    """A reset node holds no role, and it refuses a cell without one.
+
+    The host sees the reset as a hello banner, or as silence when no banner
+    arrives.
+    """
+    scripted, receiver = pair(sender_extra={"go": one_failed_go(error)})
+    sender = ForgetfulTransport(scripted.replies)
+    runner = orchestrator(sender, receiver)
+    runner.assign_roles(RUN_ID)
+
+    entries = runner.run_cell(0, CONDITION, BROADCAST)
+
+    attempt = ["role", "cell", "go"]
+    assert [name for name, _ in sender.sent] == [*attempt, *attempt, "stats"]
+    assert [name for name, _ in receiver.sent] == ["role", "cell"] * 2 + ["stats"]
+    roles = [fields for name, fields in sender.sent if name == "role"]
+    assert (
+        roles
+        == [{"role": "sender", "run_id": RUN_ID, "peer_mac": RECEIVER_MAC}]
+        * CELL_ATTEMPTS
     )
-
-    entry = orchestrator(sender, receiver).run_cell(0, CONDITION, BROADCAST)[0]
-
-    assert entry["valid"] is True
-    assert [name for name, _ in sender.sent].count("go") == CELL_ATTEMPTS
+    assert entries[-1]["valid"] is True
+    assert MAC_PATTERN.search(repr(entries)) is None
 
 
-def test_a_pass_that_falls_silent_twice_stays_invalid() -> None:
-    """One rerun is the budget, and the entry names what invalidated it."""
+@pytest.mark.parametrize("error", FAILED_ATTEMPTS)
+def test_a_failed_attempt_stays_beside_the_one_that_replaced_it(
+    error: BolisError,
+) -> None:
+    """Each attempt is one entry of the record, so a reader can audit it."""
+    sender, receiver = pair(sender_extra={"go": one_failed_go(error)})
+    runner = orchestrator(sender, receiver)
+    runner.assign_roles(RUN_ID)
+
+    entries = runner.run_cell(0, CONDITION, BROADCAST)
+
+    assert [entry["valid"] for entry in entries] == [False, True]
+    assert entries[0]["invalid_reason"] == str(error)
+    assert [(entry["cell_id"], entry["pass"]) for entry in entries] == [
+        (0, BROADCAST)
+    ] * CELL_ATTEMPTS
+
+
+def test_a_cell_that_stops_the_run_carries_both_silent_attempts() -> None:
+    """One rerun is the budget, and each entry names what invalidated it."""
     sender, receiver = pair(sender_extra={"go": BolisPassSilentError(3, 3.0, 700)})
+    runner = orchestrator(sender, receiver)
+    runner.assign_roles(RUN_ID)
 
-    entry = orchestrator(sender, receiver).run_cell(0, CONDITION, BROADCAST)[0]
+    with pytest.raises(BolisCellStoppedError, match="700 frames") as caught:
+        runner.run_cell(0, CONDITION, UNICAST)
 
-    assert entry["valid"] is False
-    assert "700 frames" in entry["invalid_reason"]
-    assert "first_attempt_loss" not in entry
-    assert "sender" not in entry
+    entries = caught.value.entries
+    assert [(entry["pass"], entry["valid"]) for entry in entries] == [
+        (BROADCAST, False)
+    ] * CELL_ATTEMPTS
+    for entry in entries:
+        assert "700 frames" in entry["invalid_reason"]
+        assert "first_attempt_loss" not in entry
+        assert "sender" not in entry
+
+
+def test_a_cell_that_stops_the_run_keeps_the_pass_that_ended() -> None:
+    """A command timeout in the unicast pass costs no broadcast entry."""
+    silent = BolisTimeoutError("cell", 5, 2.0, 2)
+    sender, receiver = pair(receiver_extra={"cell": [read_back(), silent]})
+
+    with pytest.raises(BolisCellStoppedError, match="answered no 'cell'") as caught:
+        orchestrator(sender, receiver).run_cell(0, CONDITION, UNICAST)
+
+    entries = caught.value.entries
+    assert [(entry["pass"], entry["valid"]) for entry in entries] == [(BROADCAST, True)]
+
+
+def test_a_rerun_needs_the_role_that_the_run_assigned() -> None:
+    """A cell before the roles has no run ID to send again."""
+    sender, receiver = pair(sender_extra={"go": one_failed_go(BolisNodeResetError(3))})
+
+    with pytest.raises(BolisRunError, match="assigned no role"):
+        orchestrator(sender, receiver).run_cell(0, CONDITION, BROADCAST)
 
 
 def test_counters_that_disagree_invalidate_the_attempt() -> None:
@@ -560,37 +658,41 @@ def test_the_observer_sees_each_event_of_a_cell() -> None:
     ]
 
 
-def test_the_observer_sees_a_retry_and_an_invalid_cell() -> None:
-    """A pass that fails twice states one retry and one invalid entry."""
-    sender, receiver = pair(sender_extra={"go": BolisPassSilentError(3, 3.0, 700)})
-    observer = RecordingObserver()
-
-    Orchestrator(sender, receiver, sleep=lambda _s: None, observer=observer).run_cell(
-        0, CONDITION, BROADCAST
+@pytest.mark.parametrize("stops", [False, True])
+def test_the_observer_sees_one_retry_and_the_end_of_a_cell(stops: bool) -> None:
+    """A cell in which the run stops states no end, because the run does."""
+    silent = BolisPassSilentError(3, 3.0, 700)
+    sender, receiver = pair(
+        sender_extra={"go": silent if stops else one_failed_go(silent)}
     )
+    observer = RecordingObserver()
+    runner = Orchestrator(sender, receiver, sleep=lambda _s: None, observer=observer)
+    runner.assign_roles(RUN_ID)
+
+    if stops:
+        with pytest.raises(BolisCellStoppedError):
+            runner.run_cell(0, CONDITION, BROADCAST)
+    else:
+        runner.run_cell(0, CONDITION, BROADCAST)
 
     kinds = [event for event in observer.events if event[0] != "progress"]
-    assert kinds == [
-        ("started", 0),
-        ("retried", 0, BROADCAST, BolisPassSilentError),
-        ("finished", 0, [False]),
-    ]
+    seen = [("started", 0), ("retried", 0, BROADCAST, BolisPassSilentError)]
+    assert kinds == (seen if stops else [*seen, ("finished", 0, [False, True])])
 
 
 @pytest.mark.parametrize("event", ["started", "progress", "retried", "finished"])
 def test_an_observer_that_fails_does_not_stop_the_run(event: str) -> None:
     """The failure turns the observer off, and the cell keeps its entry."""
     observer = RecordingObserver(fail_on=event)
-    failing_go = [BolisNodeResetError(3), {"done": True, "frames_sent": PACKETS_SENT}]
-    watched = pair(sender_extra={"go": list(failing_go)})
-    alone = pair(sender_extra={"go": list(failing_go)})
+    watched = pair(sender_extra={"go": one_failed_go(BolisNodeResetError(3))})
+    alone = pair(sender_extra={"go": one_failed_go(BolisNodeResetError(3))})
+    runner = Orchestrator(*watched, sleep=lambda _s: None, observer=observer)
+    unwatched = Orchestrator(*alone, sleep=lambda _s: None)
+    runner.assign_roles(RUN_ID)
+    unwatched.assign_roles(RUN_ID)
 
-    entries = Orchestrator(*watched, sleep=lambda _s: None, observer=observer).run_cell(
-        0, CONDITION, BROADCAST
-    )
-    expected = Orchestrator(*alone, sleep=lambda _s: None).run_cell(
-        0, CONDITION, BROADCAST
-    )
+    entries = runner.run_cell(0, CONDITION, BROADCAST)
+    expected = unwatched.run_cell(0, CONDITION, BROADCAST)
 
     assert entries == expected
     assert [line.sent for line in watched] == [line.sent for line in alone]
