@@ -6,8 +6,10 @@ from bolis.sweep import (
     Baseline,
     BolisSweepError,
     Variable,
+    airtime_us,
     build_grid_plan,
     build_plan,
+    pass_airtime_s,
     payload_bytes_for_limit,
     resolve_baseline,
     validate_baseline,
@@ -256,3 +258,31 @@ def test_build_grid_plan_visits_every_combination_exactly_once() -> None:
     }
     assert seen == expected
     assert len(grid.cells) == len(seen)
+
+
+@pytest.mark.parametrize(("frame_bytes", "airtime_ms"), [(250, 2.54), (1470, 12.58)])
+def test_the_airtime_of_a_frame_matches_the_thinkbook(
+    frame_bytes: int, airtime_ms: float
+) -> None:
+    """Thinkbook section 3 states the airtime of both full frames at 1 Mbps."""
+    assert airtime_us(frame_bytes) / 1000 == pytest.approx(airtime_ms, abs=0.005)
+
+
+@pytest.mark.parametrize(
+    ("payload_bytes", "limit", "frame_sizes", "messages"),
+    [
+        (1470, PAYLOAD_LIMIT_BYTES_V2, (1470,), 2000),
+        (1471, PAYLOAD_LIMIT_BYTES_V2, (736, 735), 1000),
+        (2941, PAYLOAD_LIMIT_BYTES_V2, (981, 980, 980), 666),
+        (251, PAYLOAD_LIMIT_BYTES_V1, (126, 125), 1000),
+    ],
+)
+def test_the_airtime_of_a_pass_follows_its_frames(
+    payload_bytes: int, limit: int, frame_sizes: tuple[int, ...], messages: int
+) -> None:
+    """A pass sends whole messages, and each message divides evenly into frames."""
+    expected_us = messages * sum(airtime_us(size) for size in frame_sizes)
+
+    airtime_s = pass_airtime_s(payload_bytes, limit, EXPECTED_FRAMES_PER_CELL)
+
+    assert airtime_s == pytest.approx(expected_us / 1e6)

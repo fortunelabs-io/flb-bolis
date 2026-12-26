@@ -483,7 +483,7 @@ class Transport:
             raise_for_reply(reply)
             if _pass_is_done(reply):
                 return reply
-            frames_sent = _frames_sent(reply)
+            frames_sent = read_frames_sent(reply)
             if on_progress is not None:
                 on_progress(reply)
 
@@ -601,15 +601,15 @@ def _pass_is_done(reply: Reply) -> bool:
     return value
 
 
-def _frames_sent(reply: Reply) -> int | None:
-    """Returns the frame count that a progress reply states.
+def read_frames_sent(reply: Reply) -> int | None:
+    """Returns the frame count that a go reply states.
 
     The count reaches the error of a silent pass, so a run record names how
     far the pass reached. A reply that states no count returns None rather
     than stopping the pass, because the count carries no decision.
 
     Args:
-        reply: One progress reply of a go command.
+        reply: One reply of a go command.
 
     Returns:
         The frames whose send callback returned, or None when the reply states

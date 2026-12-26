@@ -16,14 +16,19 @@ A node that resets, or a pass that falls silent, invalidates the attempt. The
 host applies the role and the cell again and runs that cell once more
 (thinkbook section 11). A command that draws no reply inside its retry budget
 stops the run, and the host keeps the record of the cells that ran.
+
+An observer follows the run, such as the display of `bolis.console`. It sends
+nothing to a node, so a run with an observer and a run without one send the
+same commands. A failure inside the observer turns the observer off, and the
+run goes on.
 """
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Final
+from typing import Any, Final, Protocol
 
 from bolis import BolisError
-from bolis.protocol import Hello
+from bolis.protocol import Hello, Reply
 from bolis.record import (
     configured,
     configured_list,
@@ -37,6 +42,7 @@ from bolis.transport import (
     BolisNodeResetError,
     BolisPassSilentError,
     Transport,
+    read_frames_sent,
 )
 
 # The pause between the reply that ends a pass and the stats command that
@@ -103,6 +109,63 @@ class Bench:
     declared_text: Mapping[str, str]
 
 
+def pass_names(mode: str) -> tuple[str, ...]:
+    """Returns the passes that each cell of a run holds.
+
+    Args:
+        mode: The run mode, broadcast or unicast.
+
+    Returns:
+        The passes, in the order that a cell runs them.
+    """
+    return (BROADCAST,) if mode == BROADCAST else (BROADCAST, UNICAST)
+
+
+class RunObserver(Protocol):
+    """What follows the progress of a run and changes nothing of it."""
+
+    def cell_started(self, cell_id: int) -> None:
+        """Reports that a cell starts, before its first command.
+
+        Args:
+            cell_id: The cell, 0 to 32767.
+        """
+
+    def pass_progress(self, cell_id: int, name: str, frames_sent: int | None) -> None:
+        """Reports one reply of the sender during a pass, or at its end.
+
+        Args:
+            cell_id: The cell, 0 to 32767.
+            name: The pass, broadcast or unicast.
+            frames_sent: The frames that the sender counted so far, or None
+                when the reply states no count.
+        """
+
+    def pass_retried(self, cell_id: int, name: str, error: BolisError) -> None:
+        """Reports that a pass failed and that the host runs it again.
+
+        Args:
+            cell_id: The cell, 0 to 32767.
+            name: The pass, broadcast or unicast.
+            error: What invalidated the attempt.
+        """
+
+    def cell_finished(self, cell_id: int, entries: Sequence[Mapping[str, Any]]) -> None:
+        """Reports the entries of a cell that ran every pass.
+
+        Args:
+            cell_id: The cell, 0 to 32767.
+            entries: One entry per pass, as the run record holds them.
+        """
+
+    def turn_off(self, error: Exception) -> None:
+        """Ends the observation after an event raised. It never raises.
+
+        Args:
+            error: What the event raised.
+        """
+
+
 def _sleep(seconds: float) -> None:
     """Waits for the settle time of thinkbook section 7.
 
@@ -125,6 +188,7 @@ class Orchestrator:
         receiver: Transport,
         sleep: Callable[[float], None] = _sleep,
         settle_s: float = SETTLE_S,
+        observer: RunObserver | None = None,
     ) -> None:
         """Binds the orchestrator to one pair of nodes.
 
@@ -133,11 +197,31 @@ class Orchestrator:
             receiver: The transport of the node that takes the receiver role.
             sleep: The waiter of the settle time, which takes seconds.
             settle_s: The settle time after a pass, in seconds.
+            observer: What follows the progress of the run, or None.
         """
         self._sender = sender
         self._receiver = receiver
         self._sleep = sleep
         self._settle_s = settle_s
+        self._observer = observer
+
+    def _notify(self, event: Callable[[RunObserver], None]) -> None:
+        """Sends one event to the observer, and turns off one that fails.
+
+        Args:
+            event: The call that states the event.
+        """
+        observer = self._observer
+        if observer is None:
+            return
+        try:
+            event(observer)
+        # A display is not worth a bench run, so any failure of it ends the
+        # display alone. This is the one broad catch outside the CLI entry
+        # point.
+        except Exception as error:  # noqa: BLE001
+            self._observer = None
+            observer.turn_off(error)
 
     def assign_roles(self, run_id: int) -> None:
         """Gives each node its role and the run ID that it stamps on a frame.
@@ -173,10 +257,11 @@ class Orchestrator:
         Returns:
             One entry per pass, in the order that the passes ran.
         """
-        passes = [BROADCAST] if mode == BROADCAST else [BROADCAST, UNICAST]
+        self._notify(lambda observer: observer.cell_started(cell_id))
         entries: list[dict[str, Any]] = []
-        for name in passes:
+        for name in pass_names(mode):
             entries.append(self._attempt_pass(cell_id, condition, name))
+        self._notify(lambda observer: observer.cell_finished(cell_id, entries))
         return entries
 
     def _attempt_pass(
@@ -200,7 +285,31 @@ class Orchestrator:
                 entry = self._invalid_entry(cell_id, condition, name, str(error))
                 if attempt + 1 == CELL_ATTEMPTS:
                     return entry
+                self._report_retry(cell_id, name, error)
         return entry
+
+    def _report_retry(self, cell_id: int, name: str, error: BolisError) -> None:
+        """Tells the observer that a pass runs again.
+
+        Args:
+            cell_id: The cell, 0 to 32767.
+            name: The pass, broadcast or unicast.
+            error: What invalidated the attempt.
+        """
+        self._notify(lambda observer: observer.pass_retried(cell_id, name, error))
+
+    def _report_progress(self, cell_id: int, name: str, reply: Reply) -> None:
+        """Tells the observer how far a pass reached.
+
+        Args:
+            cell_id: The cell, 0 to 32767.
+            name: The pass, broadcast or unicast.
+            reply: One reply of the go command of this pass.
+        """
+        frames_sent = read_frames_sent(reply)
+        self._notify(
+            lambda observer: observer.pass_progress(cell_id, name, frames_sent)
+        )
 
     def _one_pass(
         self, cell_id: int, condition: Mapping[str, int], name: str
@@ -233,8 +342,10 @@ class Orchestrator:
         self._sender.command("cell", applied)
 
         done = self._sender.run_pass(
-            {"cell_id": cell_id, "pass": name, "frames": condition["frames"]}
+            {"cell_id": cell_id, "pass": name, "frames": condition["frames"]},
+            on_progress=lambda reply: self._report_progress(cell_id, name, reply),
         )
+        self._report_progress(cell_id, name, done)
         self._sleep(self._settle_s)
 
         query = {"cell_id": cell_id, "pass": name}

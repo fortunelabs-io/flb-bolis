@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 from examples import EXPECTED_BINS
 
+import bolis.cli
+import bolis.console
 import bolis.flasher
 import bolis.orchestrator
 import bolis.transport
@@ -27,6 +29,7 @@ from bolis.cli import (
     validate_payload_bytes,
     validate_power_set_value,
 )
+from bolis.console import Form
 from bolis.protocol import PROTO_VERSION, decode_reply
 from bolis.sweep import Baseline
 
@@ -142,6 +145,9 @@ FIXED_SEED = 12345
 
 PORTS = ("/dev/ttyUSB0", "/dev/ttyUSB1")
 
+# The status of argparse for arguments that it refuses.
+ARGPARSE_USAGE_ERROR = 2
+
 # The two run IDs of a verification pair. The two runs state crossed
 # values, so both are chosen before the first run starts.
 STATED_RUN_ID = 20261204
@@ -206,6 +212,8 @@ def run_args(
         declared_text=dict.fromkeys(EXPECTED_DECLARED_KEYS, ""),
         run_id=None,
         pair_run_id=None,
+        plain=False,
+        quiet=False,
     )
 
 
@@ -389,10 +397,12 @@ class _FakeLine:
         self.hello = hello if hello is not None else hello_line()
         self.refuse_cell_from = -1
         self.cells_seen = 0
+        self.sent: list[tuple[str, dict[str, object]]] = []
 
     def command(self, name: str, fields: dict[str, object] | None = None) -> object:
         """Answers one command the way a node of this role answers it."""
         given = fields or {}
+        self.sent.append((name, dict(given)))
         if name == "hello":
             return decode_reply(self.hello)
         if name == "role":
@@ -418,6 +428,7 @@ class _FakeLine:
 
     def run_pass(self, fields: dict[str, object], on_progress: object = None) -> object:
         """Answers the go command with a finished pass."""
+        self.sent.append(("go", dict(fields)))
         return _FakeReply(
             {
                 "cell_id": fields["cell_id"],
@@ -466,9 +477,11 @@ def attach_fake_nodes(
     orchestrator = bolis.orchestrator.Orchestrator
 
     def build_runner(
-        sender: object, receiver: object, *_args: object, **_kwargs: object
+        sender: object, receiver: object, observer: object = None
     ) -> object:
-        return orchestrator(sender, receiver, sleep=lambda _seconds: None)
+        return orchestrator(
+            sender, receiver, sleep=lambda _seconds: None, observer=observer
+        )
 
     monkeypatch.setattr(bolis.orchestrator, "Orchestrator", build_runner)
     return lines
@@ -491,9 +504,11 @@ def test_a_run_writes_one_record_and_returns_zero(
     status = main(["run", *PORTS, "--out", str(tmp_path), "--distance", "2 m"])
 
     assert status == 0
-    out = capsys.readouterr().out
-    assert "sender" in out
-    assert "wrote the run record" in out
+    captured = capsys.readouterr()
+    assert "wrote the run record" in captured.out
+    assert "Sender" not in captured.out
+    assert "  Sender     /dev/ttyUSB0" in captured.err
+    assert "geometry" not in captured.err
 
     records = sorted(tmp_path.glob("*.json"))
     assert len(records) == 1
@@ -654,7 +669,85 @@ def test_a_run_notes_an_empty_declared_section(
     attach_fake_nodes(monkeypatch)
 
     assert main(["run", *PORTS, "--out", str(tmp_path)]) == 0
-    assert "declared section is empty" in capsys.readouterr().out
+    captured = capsys.readouterr()
+    assert "No geometry is declared" in captured.err
+    assert captured.err.index("No geometry") < captured.err.index("cell 1/108")
+    assert "geometry" not in captured.out
+
+
+def test_a_run_into_a_pipe_writes_plain_lines(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Output to a pipe holds no escape character and no carriage return."""
+    attach_fake_nodes(monkeypatch)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path)]) == 0
+
+    captured = capsys.readouterr()
+    for text in (captured.out, captured.err):
+        assert "\x1b" not in text
+        assert "\r" not in text
+    assert captured.err.count(" done, valid, ") == EXPECTED_DEFAULT_PLAN_CELL_COUNT
+
+
+def test_a_quiet_run_prints_the_result_alone(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """The quiet form keeps the result on stdout and leaves stderr empty."""
+    attach_fake_nodes(monkeypatch)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path), "--quiet"]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert "wrote the run record" in captured.out
+
+
+def test_a_quiet_run_still_prints_an_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """A run that stops early states that in the quiet form as well."""
+    attach_fake_nodes(monkeypatch, refuse_cell_from=2)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path), "--quiet"]) == 1
+    assert "stopped early" in capsys.readouterr().err
+
+
+def test_the_plain_and_quiet_options_exclude_each_other(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """One run has one form, so argparse refuses both options together."""
+    with pytest.raises(SystemExit) as caught:
+        main(["run", *PORTS, "--plain", "--quiet"])
+
+    assert caught.value.code == ARGPARSE_USAGE_ERROR
+    assert "not allowed with" in capsys.readouterr().err
+
+
+def test_the_display_changes_no_command_to_a_node(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Both nodes get the same commands with the display on and off."""
+    monkeypatch.setattr(bolis.cli, "generate_seed", lambda: 1)
+    sent = {}
+    build = bolis.console.build_display
+    for form in Form:
+        out = tmp_path / form.value
+        out.mkdir()
+        run_id = ["--run-id", str(STATED_RUN_ID)]
+        with monkeypatch.context() as patcher:
+            lines = attach_fake_nodes(patcher)
+            patcher.setattr(
+                bolis.console,
+                "build_display",
+                lambda _form, *rest, chosen=form: build(chosen, *rest),
+            )
+            assert main(["run", *PORTS, "--out", str(out), *run_id]) == 0
+        sent[form] = {role: line.sent for role, line in lines.items()}
+
+    assert sent[Form.LIVE] == sent[Form.PLAIN] == sent[Form.QUIET]
+    goes = [name for name, _fields in sent[Form.LIVE]["sender"] if name == "go"]
+    assert len(goes) == EXPECTED_DEFAULT_PLAN_CELL_COUNT
 
 
 def test_main_run_opens_no_port_for_a_plan(
@@ -844,11 +937,13 @@ def test_main_run_uses_the_fallback_baseline_when_no_option_is_given(
     attach_fake_nodes(monkeypatch)
     status = main(["run", *PORTS, "--out", str(tmp_path)])
     assert status == 0
-    out = capsys.readouterr().out
-    assert f"channel {EXPECTED_FALLBACK_CHANNEL}" in out
-    assert f"power set value {EXPECTED_FALLBACK_POWER_SET_VALUE}" in out
-    assert str(EXPECTED_FALLBACK_PAYLOAD_BYTES) in out
-    assert "fallback" in out
+    assert (
+        f"  Baseline   channel {EXPECTED_FALLBACK_CHANNEL}, 11 dBm (set "
+        f"{EXPECTED_FALLBACK_POWER_SET_VALUE}), {EXPECTED_FALLBACK_PAYLOAD_BYTES} "
+        "bytes\n"
+    ) in capsys.readouterr().err
+    document = json.loads(next(iter(tmp_path.glob("*.json"))).read_text("utf-8"))
+    assert document["setup"]["baseline_source"] == "fallback"
 
 
 def test_main_run_rejects_a_channel_outside_the_range(
