@@ -4,7 +4,10 @@ import hashlib
 import itertools
 import json
 import re
+import signal
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from examples import EXPECTED_BINS
@@ -13,6 +16,7 @@ import bolis.cli
 import bolis.console
 import bolis.flasher
 import bolis.orchestrator
+import bolis.record
 import bolis.transport
 from bolis import BolisError
 from bolis.cli import (
@@ -31,6 +35,7 @@ from bolis.cli import (
 )
 from bolis.console import Form
 from bolis.protocol import PROTO_VERSION, decode_reply
+from bolis.record import read_record
 from bolis.sweep import Baseline
 from bolis.transport import BolisPassSilentError
 
@@ -53,6 +58,9 @@ EXPECTED_DEFAULT_PLAN_CELL_COUNT = 108
 EXPECTED_GRID_PLAN_CELL_COUNT = 968
 EXPECTED_FRAMES_PER_CELL = 2000
 EXPECTED_SEED_BITS = 32
+
+# The exit status that a shell states for a program that Ctrl-C ended.
+INTERRUPTED = 130
 
 # The ELF hash that the manifest names and that a node reports after a write.
 NODE_ELF_SHA256 = "ab" * 32
@@ -399,6 +407,10 @@ class _FakeLine:
         self.refuse_cell_from = -1
         self.cells_seen = 0
         self.silent_cell = -1
+        self.interrupted_go = -1
+        self.goes_seen = 0
+        self.is_pass_open = False
+        self.on_wait: Callable[[], None] = lambda: None
         self.sent: list[tuple[str, dict[str, object]]] = []
 
     def command(self, name: str, fields: dict[str, object] | None = None) -> object:
@@ -431,6 +443,10 @@ class _FakeLine:
     def run_pass(self, fields: dict[str, object], on_progress: object = None) -> object:
         """Answers the go command with a finished pass."""
         self.sent.append(("go", dict(fields)))
+        self.goes_seen += 1
+        if self.goes_seen == self.interrupted_go:
+            self.is_pass_open = True
+            raise KeyboardInterrupt
         if fields["cell_id"] == self.silent_cell:
             raise BolisPassSilentError(len(self.sent), 3.0, 700)
         return _FakeReply(
@@ -441,12 +457,21 @@ class _FakeLine:
             }
         )
 
+    def wait_for_pass_end(self) -> None:
+        """Ends the pass that an interruption left, after the case looked."""
+        self.on_wait()
+        self.is_pass_open = False
 
-def attach_fake_nodes(
+
+# The helper carries one keyword per fault that a case scripts.
+def attach_fake_nodes(  # noqa: PLR0913
     monkeypatch: pytest.MonkeyPatch,
+    *,
     hellos: tuple[str, str] | None = None,
     refuse_cell_from: int = -1,
     silent_cell: int = -1,
+    interrupted_go: int = -1,
+    on_wait: Callable[[], None] = lambda: None,
 ) -> dict[str, _FakeLine]:
     """Gives the run two nodes that answer from a script and hold no device.
 
@@ -458,6 +483,9 @@ def attach_fake_nodes(
             sender refuses. A negative value refuses none.
         silent_cell: The cell, counting from 0, whose every pass falls silent.
             A negative value silences none.
+        interrupted_go: The go command, counting from 1, during which the user
+            presses Ctrl-C. A negative value interrupts none.
+        on_wait: What happens while the host waits for the end of a pass.
 
     Returns:
         The two transports, by role.
@@ -474,6 +502,8 @@ def attach_fake_nodes(
         if line.role == "sender":
             line.refuse_cell_from = refuse_cell_from
             line.silent_cell = silent_cell
+            line.interrupted_go = interrupted_go
+            line.on_wait = on_wait
         lines[line.role] = line
         return line
 
@@ -513,7 +543,11 @@ def test_a_run_writes_one_record_and_returns_zero(
 
     assert status == 0
     captured = capsys.readouterr()
-    assert "wrote the run record" in captured.out
+    assert "108 of 108 cells are valid." in captured.out
+    assert "Result: no variable moved loss." in captured.out
+    for suffix in ("html", "json"):
+        path = next(iter(tmp_path.glob(f"*.{suffix}")))
+        assert f"  {path}\n" in captured.out
     assert "Sender" not in captured.out
     assert "  Sender     /dev/ttyUSB0" in captured.err
     assert "geometry" not in captured.err
@@ -661,7 +695,12 @@ def test_a_run_that_loses_a_node_keeps_the_cells_that_ran(
     status = main(["run", *PORTS, "--out", str(tmp_path)])
 
     assert status == 1
-    assert "stopped early" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert (
+        "bolis: the run stopped in cell 3, because the node refused the channel"
+    ) in captured.err
+    assert "2 of 108 cells are saved." in captured.out
+    assert "This run is incomplete." in captured.out
 
     document = json.loads(
         next(iter(sorted(tmp_path.glob("*.json")))).read_text(encoding="utf-8")
@@ -679,7 +718,9 @@ def test_a_pass_that_falls_silent_twice_stops_the_run(
     status = main(["run", *PORTS, "--out", str(tmp_path)])
 
     assert status == 1
-    assert "stopped early" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert "bolis: the run stopped in cell 3, because the pass" in captured.err
+    assert "2 of 108 cells are saved." in captured.out
     document = json.loads(
         next(iter(sorted(tmp_path.glob("*.json")))).read_text(encoding="utf-8")
     )
@@ -732,7 +773,7 @@ def test_a_quiet_run_prints_the_result_alone(
 
     captured = capsys.readouterr()
     assert captured.err == ""
-    assert "wrote the run record" in captured.out
+    assert "Result: no variable moved loss." in captured.out
 
 
 def test_a_quiet_run_still_prints_an_error(
@@ -742,7 +783,194 @@ def test_a_quiet_run_still_prints_an_error(
     attach_fake_nodes(monkeypatch, refuse_cell_from=2)
 
     assert main(["run", *PORTS, "--out", str(tmp_path), "--quiet"]) == 1
-    assert "stopped early" in capsys.readouterr().err
+    assert "the run stopped in cell 3" in capsys.readouterr().err
+
+
+def read_only_record(directory: Path) -> dict[str, Any]:
+    """Reads the one record of a directory, which checks it against the schema."""
+    (path,) = directory.glob("*.json")
+    return read_record(path)
+
+
+@pytest.mark.parametrize("quiet", [False, True])
+def test_ctrl_c_in_a_sweep_saves_every_finished_cell(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    quiet: bool,
+) -> None:
+    """The first Ctrl-C drops the cell that runs and keeps the ones before it."""
+    seen_at_wait: list[int] = []
+    attach_fake_nodes(
+        monkeypatch,
+        interrupted_go=41,
+        on_wait=lambda: seen_at_wait.append(len(list(tmp_path.iterdir()))),
+    )
+    options = ["--quiet"] if quiet else []
+
+    assert main(["run", *PORTS, "--out", str(tmp_path), *options]) == INTERRUPTED
+
+    document = read_only_record(tmp_path)
+    assert document["run"]["status"] == "stopped"
+    assert document["run"]["stopped_reason"] == (
+        "the user interrupted the run in cell 40."
+    )
+    assert [entry["cell_id"] for entry in document["cells"]] == list(range(40))
+    # Both files stand before the host waits for the sender.
+    assert seen_at_wait == [2]
+
+    captured = capsys.readouterr()
+    (report,) = tmp_path.glob("*.html")
+    assert captured.out == (
+        "Stopped by the user in cell 41. 40 of 108 cells are saved.\n"
+        f"Report  {report}\n"
+        f"Record  {report.with_suffix('.json')}\n"
+        "This run is incomplete. Use a complete run for a verification pair.\n"
+    )
+    if quiet:
+        assert captured.err == ""
+        return
+    stopping = captured.err.index("Stopping. Bolis saves the finished cells.")
+    waiting = captured.err.index("The sender ends cell 41 in about ")
+    ready = captured.err.index("Both boards are ready for the next run.")
+    assert stopping < waiting < ready
+
+
+def test_a_second_ctrl_c_ends_the_wait_and_keeps_the_files(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """The host saves the run first, so the second Ctrl-C loses nothing."""
+
+    def press_again() -> None:
+        raise KeyboardInterrupt
+
+    attach_fake_nodes(monkeypatch, interrupted_go=3, on_wait=press_again)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path)]) == INTERRUPTED
+
+    assert len(read_only_record(tmp_path)["cells"]) == 2  # noqa: PLR2004
+    captured = capsys.readouterr()
+    assert "2 of 108 cells are saved." in captured.out
+    assert "ready" not in captured.err
+    assert "no file" not in captured.err
+
+
+def test_ctrl_c_before_a_cell_finished_writes_no_file(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """A run without a finished cell states that it saved nothing."""
+    attach_fake_nodes(monkeypatch, interrupted_go=1)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path)]) == INTERRUPTED
+
+    assert not list(tmp_path.iterdir())
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "No cell finished, so Bolis wrote no file." in captured.err
+    assert "Both boards are ready for the next run." in captured.err
+
+
+def test_ctrl_c_before_the_sweep_writes_no_file(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """A user who reads the header and stops there gets no traceback."""
+
+    def press(*_args: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(bolis.orchestrator.Orchestrator, "assign_roles", press)
+    attach_fake_nodes(monkeypatch)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path)]) == INTERRUPTED
+
+    assert not list(tmp_path.iterdir())
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.endswith("Stopped by the user. Bolis wrote no file.\n")
+
+
+def test_ctrl_c_keeps_each_attempt_that_ended(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The record of a run drops no attempt, so the first pass of a cell stays."""
+    attach_fake_nodes(monkeypatch, interrupted_go=4)
+
+    options = ["--mode", "unicast", "--out", str(tmp_path)]
+    assert main(["run", *PORTS, *options]) == INTERRUPTED
+
+    cells = read_only_record(tmp_path)["cells"]
+    assert [(entry["cell_id"], entry["pass"]) for entry in cells] == [
+        (0, "broadcast"),
+        (0, "unicast"),
+        (1, "broadcast"),
+    ]
+
+
+@pytest.fixture
+def ctrl_c_raises() -> Iterator[None]:
+    """Gives a case the handler of a command in the foreground.
+
+    A shell starts a command in the background with the signal ignored, and
+    pytest inherits that.
+    """
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, previous)
+
+
+@pytest.mark.usefixtures("ctrl_c_raises")
+@pytest.mark.parametrize("interrupted_go", [3, -1])
+def test_a_ctrl_c_during_the_write_loses_no_file(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    interrupted_go: int,
+) -> None:
+    """The host holds the signal until both files stand, and then it exits."""
+    attach_fake_nodes(monkeypatch, interrupted_go=interrupted_go)
+    write = bolis.record.write_record
+
+    def press_and_write(document: dict[str, Any], directory: Path) -> Path:
+        signal.raise_signal(signal.SIGINT)
+        return write(document, directory)
+
+    monkeypatch.setattr(bolis.record, "write_record", press_and_write)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path)]) == INTERRUPTED
+
+    assert {path.suffix for path in tmp_path.iterdir()} == {".json", ".html"}
+    read_only_record(tmp_path)
+    captured = capsys.readouterr()
+    assert "Record  " in captured.out
+    assert "no file" not in captured.err
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+
+
+def test_a_process_that_ignores_ctrl_c_keeps_that_choice(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A run in the background of a script does not take the signal over."""
+    attach_fake_nodes(monkeypatch)
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        assert main(["run", *PORTS, "--out", str(tmp_path)]) == 0
+        assert signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
+def test_ctrl_c_ends_every_command_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A command other than run states the interruption and its exit status."""
+
+    def press(_parsed: object) -> int:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(bolis.cli, "_run_flash", press)
+
+    assert main(["flash", *PORTS]) == INTERRUPTED
+    assert capsys.readouterr().err == "bolis: stopped by the user.\n"
 
 
 def test_the_plain_and_quiet_options_exclude_each_other(

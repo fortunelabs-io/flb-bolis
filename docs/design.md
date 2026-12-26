@@ -84,6 +84,12 @@ The percentage and the time left follow the expected duration of each cell. That
 
 The orchestrator reports the events of a run to an observer, and the display is that observer. It sends no command to a node. If an event raises inside the display, the display turns off and the sweep continues. `rich` draws the live line. The host package names it as a direct dependency, and `esptool` already installs it.
 
+**The end of a run.** A complete run states the duration of the sweep, the count of valid cells, the result of each pass, the path of the report, the path of the run record, and the next step. The result names each variable that moved loss, and it states the baseline loss interval and the drift band. `pass_result` of the report builder computes the result, and the report calls the same function, so the terminal and the report of one run cannot disagree. The terminal states loss in percent with the label `[derived]`, and the run record keeps the ratio.
+
+**An interruption.** The first Ctrl-C of a sweep takes effect at once. The host drops the attempt that it cut, writes the run record and the report with the status `stopped`, and states how many cells are saved. A cell that did not finish adds no entry, except for each attempt of it that ended before the interruption (section 7). If no cell finished, the host writes no file and states that. A sender runs no other command during a pass, and 2000 packets of 1470 bytes hold about 25 s of airtime `[derived]`. The host therefore waits, after both files stand, until the sender ends the pass. The next run can then start. A second Ctrl-C ends that wait, and it loses no file. The host holds a Ctrl-C that arrives while it writes the two files, and acts on it after the write. It sends no command to a node because of an interruption.
+
+`bolis run` exits with status 0 for a complete run, with status 1 when an error stopped it, and with status 130 when Ctrl-C ended it. The status 130 applies to every command of the host.
+
 `bolis pair <record> <record>` reads the run records of the two runs of a verification pair and prints the verdict that section 9 defines. It opens no port and writes no file. It exits with status 0 for a pair that passes, with status 3 for a pair that does not pass, and with status 1 when the two records have no verdict.
 
 ## 5. The firmware
@@ -326,7 +332,7 @@ The keys of the format itself carry no label. `record_version`, the index of an 
 
 **The four labels.** `[measured]` marks a value counted or read on a node during the run. `[configured]` marks a value that Bolis set. `[derived]` marks a value computed only from `[measured]` values. `[declared]` marks a value that the user typed and that Bolis did not check. A value computed from a `[configured]` or `[declared]` input carries the label of that input, not `[derived]` ([`2026-10-01-number-origin-labels.md`](./adr/2026-10-01-number-origin-labels.md), [thinkbook section 9](./fortunelabs_bolis_thinkbook.md#9-run-record-and-origin-labels)).
 
-**A run that stops.** The `run` section carries `status`, which holds `complete` or `stopped`, and a `stopped` record carries `stopped_reason`. The host writes the record when a run stops, with the cells that ran. If the run stops inside a cell, the record also holds each attempt of that cell that ended ([`2026-11-12-run-record-format.md`](./adr/2026-11-12-run-record-format.md)).
+**A run that stops.** The `run` section carries `status`, which holds `complete` or `stopped`, and a `stopped` record carries `stopped_reason`. The host writes the record when a run stops, with the cells that ran. If the run stops inside a cell, the record also holds each attempt of that cell that ended. A Ctrl-C stops a run in the same way, except that a run without a finished cell leaves no record (section 4) ([`2026-11-12-run-record-format.md`](./adr/2026-11-12-run-record-format.md)).
 
 **A cell that a run invalidated.** Each entry of `cells` is one attempt. An entry carries `valid`, which holds false when the run invalidated that attempt, and the rerun of that cell is a further entry. A record therefore holds the attempt that failed beside the attempt that replaced it, so a reader filters on `valid` before computing a loss quantity ([`2026-11-12-run-record-format.md`](./adr/2026-11-12-run-record-format.md)).
 

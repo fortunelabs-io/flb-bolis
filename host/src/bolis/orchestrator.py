@@ -120,6 +120,13 @@ class BolisCellStoppedError(BolisRunError):
         self.entries = entries
 
 
+class BolisCellInterruptedError(BolisCellStoppedError):
+    """Raised when the user interrupts a run inside a cell.
+
+    The attempt that ran has no entry, because it did not end.
+    """
+
+
 @dataclass(frozen=True)
 class Bench:
     """What the user declared about the bench, and what Bolis set on it.
@@ -295,15 +302,21 @@ class Orchestrator:
         Raises:
             BolisCellStoppedError: The run cannot continue. The error carries
                 the entries of the attempts that ended.
+            BolisCellInterruptedError: The user interrupted the cell. The error
+                carries the entries of the attempts that ended.
         """
         self._notify(lambda observer: observer.cell_started(cell_id))
         entries: list[dict[str, Any]] = []
         try:
             for name in pass_names(mode):
                 self._attempt_pass(cell_id, condition, name, entries)
+            self._notify(lambda observer: observer.cell_finished(cell_id, entries))
         except BolisError as error:
             raise BolisCellStoppedError(str(error), entries) from error
-        self._notify(lambda observer: observer.cell_finished(cell_id, entries))
+        except KeyboardInterrupt as error:
+            raise BolisCellInterruptedError(
+                "the user interrupted the run.", entries
+            ) from error
         return entries
 
     def _attempt_pass(

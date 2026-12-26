@@ -382,6 +382,74 @@ def test_run_pass_raises_when_a_reply_states_no_done_key() -> None:
         transport.run_pass({"cell_id": 3})
 
 
+class InterruptedPort(FakePort):
+    """A port that raises a Ctrl-C at one read and goes on after it."""
+
+    def __init__(self, lines: list[str], interrupted_read: int) -> None:
+        """Scripts the lines and the read that the user interrupts.
+
+        Args:
+            lines: One entry per read that returns.
+            interrupted_read: The read that raises, counting from 0.
+        """
+        super().__init__(lines)
+        self._interrupted_read = interrupted_read
+        self._reads = 0
+
+    def read_line(self, timeout_s: float) -> str:
+        """Returns the next scripted line, or raises at the stated read."""
+        self._reads += 1
+        if self._reads - 1 == self._interrupted_read:
+            raise KeyboardInterrupt
+        return super().read_line(timeout_s)
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        pytest.param(reply_line("go", 0, done=True, frames_sent=2000), id="done"),
+        pytest.param(SILENCE, id="silence"),
+        pytest.param(reply_line("hello", 7), id="reset"),
+        pytest.param(reply_line("go", 0, done="yes"), id="no contract"),
+    ],
+)
+def test_the_wait_after_an_interruption_ends_with_the_pass(ending: str) -> None:
+    """The host reads on until the sender can take the next command."""
+    lines = [
+        reply_line("go", 0, done=False, frames_sent=500),
+        reply_line("go", 0, done=False, frames_sent=1500),
+        ending,
+        reply_line("hello", 9),
+    ]
+    port = InterruptedPort(lines, interrupted_read=1)
+    transport = Transport(port, clock=StepClock())
+    with pytest.raises(KeyboardInterrupt):
+        transport.run_pass({"frames": FRAMES_PER_PASS})
+    assert transport.is_pass_open
+
+    transport.wait_for_pass_end()
+
+    assert not transport.is_pass_open
+    assert port.read_line(0.0) == lines[-1]
+    assert len(port.written) == 1
+
+
+def test_a_pass_that_ended_leaves_nothing_to_wait_for() -> None:
+    """The wait reads no line after a pass that ended or that failed."""
+    done = reply_line("go", 0, done=True, frames_sent=FRAMES_PER_PASS)
+    transport, port = make_transport([done, SILENCE])
+    transport.run_pass({"frames": FRAMES_PER_PASS})
+    assert not transport.is_pass_open
+    with pytest.raises(BolisPassSilentError):
+        transport.run_pass({"frames": FRAMES_PER_PASS})
+    assert not transport.is_pass_open
+    reads = len(port.timeouts_s)
+
+    transport.wait_for_pass_end()
+
+    assert len(port.timeouts_s) == reads
+
+
 def test_transport_closes_its_port() -> None:
     """Closing the transport releases the port."""
     transport, port = make_transport([])

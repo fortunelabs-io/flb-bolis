@@ -11,6 +11,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from test_report import (
+    HIGH_LOSSES,
+    LOW_LOSSES,
+    document_with,
+    two_channels,
+    with_failed_attempts,
+)
+from test_report import cell as cell_entry
 
 from bolis import BolisError
 from bolis.console import (
@@ -20,18 +28,23 @@ from bolis.console import (
     Progress,
     QuietDisplay,
     RunDisplay,
+    RunEnd,
     RunHeader,
     build_display,
     choose_form,
     format_about,
     format_condition,
+    format_duration,
     format_elapsed,
     format_power,
     header_lines,
     live_line,
     printable,
+    result_lines,
+    stopped_lines,
 )
 from bolis.protocol import Hello
+from bolis.report import render
 from bolis.sweep import (
     PASS_FIXED_S,
     Cell,
@@ -535,6 +548,9 @@ def test_a_failure_of_the_stream_raises_from_no_closing_call() -> None:
         stream.close()
         display.turn_off(ValueError("broken"))
         display.close()
+        display.state_stopping()
+        display.state_waiting()
+        display.state_ready()
 
 
 def test_a_control_character_reaches_no_terminal() -> None:
@@ -619,3 +635,220 @@ def test_a_condition_names_the_variable_under_test(
 ) -> None:
     """A cell names the variable that it varies, and a grid cell names all."""
     assert format_condition(Cell(6, 44, 2940, variable)) == text
+
+
+OUT = Path("/home/user/bolis-runs")
+
+
+def run_end(*, pair_record: Path | None = None) -> RunEnd:
+    """Builds what the terminal states beside the record of a default run."""
+    return RunEnd(
+        cell_count=108,
+        finished_count=40,
+        duration_s=816.2,
+        record=OUT / "bolis-3.json",
+        report=OUT / "bolis-3.html",
+        pair_record=pair_record,
+    )
+
+
+def shown(document: dict[str, Any], *, pair_record: Path | None = None) -> str:
+    """Returns the end of a complete run, and checks that it fits a terminal."""
+    lines = result_lines(document, run_end(pair_record=pair_record))
+    # A command stays on one line, so a user can copy it.
+    text = [line for line in lines if not line.startswith("  bolis pair ")]
+    assert max(len(line) for line in text) <= TERMINAL_COLUMNS
+    return "\n".join(lines)
+
+
+def test_the_end_of_a_run_reads_as_the_specification_states() -> None:
+    """The end holds the result, the baseline loss, the files, and one next step."""
+    document = document_with(two_channels(LOW_LOSSES, LOW_LOSSES), mode="broadcast")
+
+    assert shown(document) == (
+        "Sweep finished in 13 min 36 s. 8 of 108 cells are valid.\n"
+        "\n"
+        "Result: no variable moved loss.\n"
+        "  No two conditions of one variable stayed apart in all 3 visits by more\n"
+        "  than the drift band.\n"
+        "  Baseline loss interval  0.4% to 0.6% [derived]\n"
+        "  Drift band              0.2% [derived]\n"
+        "\n"
+        "Report  /home/user/bolis-runs/bolis-3.html\n"
+        "Record  /home/user/bolis-runs/bolis-3.json\n"
+        "\n"
+        "Next: open the report. To check that a result repeats, make two runs that\n"
+        "name each other with --run-id and --pair, on two days (UTC)."
+    )
+
+
+def test_the_end_of_a_run_names_each_variable_that_moved_loss() -> None:
+    """The result names the variable, its two conditions, and their loss."""
+    text = shown(document_with(two_channels(LOW_LOSSES, HIGH_LOSSES)))
+
+    assert "Result: channel moved loss.\n" in text
+    assert "  Loss at channel 11      2% to 3% [derived]\n" in text
+    assert "  Loss at channel 6       0.3% to 0.5% [derived]\n" in text
+    assert "stayed apart" not in text
+
+
+@pytest.mark.parametrize(
+    ("cells", "run", "terminal", "report"),
+    [
+        pytest.param(
+            two_channels(LOW_LOSSES, HIGH_LOSSES),
+            {},
+            "Result: channel moved loss.",
+            "These variables moved loss",
+            id="moved",
+        ),
+        pytest.param(
+            two_channels(LOW_LOSSES, LOW_LOSSES),
+            {},
+            "Result: no variable moved loss.",
+            "No variable moved loss",
+            id="not moved",
+        ),
+        pytest.param(
+            two_channels(LOW_LOSSES[:1], HIGH_LOSSES[:1]),
+            {},
+            "Result: none, because no condition holds 3 valid visits.",
+            "No condition holds 3 valid visits",
+            id="too few visits",
+        ),
+        pytest.param(
+            two_channels(LOW_LOSSES, HIGH_LOSSES),
+            {"plan": "grid"},
+            "Result: none, because the grid plan visits each condition once.",
+            "grid plan",
+            id="grid",
+        ),
+    ],
+)
+def test_the_terminal_and_the_report_state_one_result(
+    cells: list[dict[str, Any]], run: dict[str, object], terminal: str, report: str
+) -> None:
+    """Each case of the rule reads the same in both places."""
+    document = document_with(cells, **run)
+    text = shown(document)
+    page = render(document, "bolis-3.json")
+    start = page.index("<h2>What moved loss</h2>")
+    paragraph = page[start : page.index("<h2>", start + 1)]
+
+    assert terminal in text
+    assert report in paragraph
+    # The terminal states percent, and the report states the ratio.
+    numbers = re.findall(r"([0-9.]+)%", text)
+    assert numbers
+    for number in numbers:
+        assert f">{float(number) / 100:.4f}<" in paragraph
+
+
+def test_the_end_of_a_unicast_run_states_one_result_per_pass() -> None:
+    """Each pass has its own loss quantity, so each one has its own result."""
+    cells = two_channels(LOW_LOSSES, HIGH_LOSSES)
+    cells += [cell_entry(entry["cell_id"], unicast=True) for entry in cells]
+
+    text = shown(document_with(cells, mode="unicast"))
+
+    broadcast, unicast = text.split("Unicast pass, ")
+    assert "Broadcast pass, " in broadcast
+    assert "Result: channel moved loss." in broadcast
+    assert "Result: none, because no condition" in unicast
+    assert "8 of 108 cells are valid" in text
+    assert text.endswith("Next: open the report.")
+
+
+def test_the_count_of_valid_cells_reads_the_last_attempt_of_each_pass() -> None:
+    """A rerun that ended well makes its cell valid, and a failed pass does not."""
+    cells = with_failed_attempts([cell_entry(0), cell_entry(1)])
+    cells += [cell_entry(2), cell_entry(2, unicast=True, valid=False)]
+    cells += [cell_entry(3, valid=False)]
+
+    assert "2 of 108 cells are valid" in shown(document_with(cells))
+
+
+def test_a_run_without_a_valid_cell_states_no_result() -> None:
+    """The end names no variable and no interval without a valid cell."""
+    text = shown(document_with([cell_entry(0, valid=False)]))
+
+    assert "Result: none, because no cell is valid." in text
+    assert "%" not in text
+
+
+def test_a_run_without_a_valid_baseline_states_no_interval() -> None:
+    """The rule still reads the swept cells, and the interval says none."""
+    cells = two_channels(LOW_LOSSES, HIGH_LOSSES)[2:]
+
+    text = shown(document_with(cells))
+
+    assert "Baseline loss interval  none, because no baseline is valid" in text
+    assert "Drift band" not in text
+
+
+def test_the_next_step_of_a_pair_follows_the_other_run() -> None:
+    """The end names the command that comes next for each half of a pair."""
+    document = document_with(
+        two_channels(LOW_LOSSES, LOW_LOSSES),
+        run_id=3,
+        mode="broadcast",
+        verification_pair_run_id=4,
+    )
+    waiting = shown(document)
+    assert "The pair also needs run 4." in waiting
+    assert "--run-id 4 --pair 3." in waiting
+
+    judged = shown(document, pair_record=OUT / "bolis-4.json")
+    assert judged.endswith(
+        "Then judge the pair:\n"
+        "  bolis pair /home/user/bolis-runs/bolis-3.json "
+        "/home/user/bolis-runs/bolis-4.json"
+    )
+
+
+def test_the_end_of_a_stopped_run_states_what_is_saved() -> None:
+    """A stopped run counts its finished cells and names both files."""
+    lines = stopped_lines(run_end(), interrupted_cell_id=40)
+
+    assert lines == [
+        "Stopped by the user in cell 41. 40 of 108 cells are saved.",
+        "Report  /home/user/bolis-runs/bolis-3.html",
+        "Record  /home/user/bolis-runs/bolis-3.json",
+        "This run is incomplete. Use a complete run for a verification pair.",
+    ]
+    assert stopped_lines(run_end(), None)[0] == "40 of 108 cells are saved."
+
+
+def test_the_wait_for_the_sender_states_the_rest_of_its_pass() -> None:
+    """The line names the cell and the time that its frames still take."""
+    stream = io.StringIO()
+    display, _clock = display_of(RunDisplay, stream)
+    cells = plan().cells
+    cell_id = max(range(len(cells)), key=lambda index: cells[index].payload_bytes)
+    display.start()
+    display.cell_started(cell_id)
+    left = expected_pass_s(cells[cell_id], plan()) - PASS_FIXED_S
+    display.pass_progress(cell_id, "broadcast", FRAMES // 2)
+
+    display.state_waiting()
+
+    line = stream.getvalue().splitlines()[-1]
+    assert line == (
+        f"The sender ends cell {cell_id + 1} in {format_about(left / 2)}. Bolis "
+        "waits, so the next run can start."
+    )
+    assert len(line) <= TERMINAL_COLUMNS
+
+
+@pytest.mark.parametrize(
+    ("duration_s", "text"),
+    [
+        (0.4, "0 s"),
+        (59.6, "1 min 0 s"),
+        (816.2, "13 min 36 s"),
+        (7265.0, "2 h 1 min 5 s"),
+    ],
+)
+def test_a_duration_reads_in_words(duration_s: float, text: str) -> None:
+    """The end of a run states a measured time to the second."""
+    assert format_duration(duration_s) == text
