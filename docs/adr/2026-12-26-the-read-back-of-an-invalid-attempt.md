@@ -1,7 +1,7 @@
 # The read-back values of an invalid attempt
 
 Date: 2026-12-26
-Status: Proposed
+Status: Accepted
 
 ## Context
 
