@@ -5,10 +5,12 @@ two transports, so a case scripts the replies of each one and checks the
 order of the commands and the record that the run produces.
 """
 
+import math
 import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
+import jsonschema
 import pytest
 from examples import EXPECTED_BINS, RSSI_KEYS
 
@@ -29,7 +31,7 @@ from bolis.orchestrator import (
     build_setup,
 )
 from bolis.protocol import BolisNodeError, Hello
-from bolis.record import validate_record
+from bolis.record import BolisRecordError, load_schema, validate_record
 from bolis.sweep import PAYLOAD_LIMIT_BYTES_V2, CellPlan, build_plan
 from bolis.transport import (
     BolisNodeResetError,
@@ -726,27 +728,285 @@ def test_a_faulty_stats_reply_keeps_the_pass_before_it() -> None:
     assert [(entry["pass"], entry["valid"]) for entry in entries] == [(BROADCAST, True)]
 
 
-@pytest.mark.parametrize(
-    "cell_replies",
-    [
-        read_back(),
-        [BolisNodeResetError(3), read_back()],
-    ],
-    ids=["every attempt is valid", "one attempt drew no cell reply"],
-)
-def test_a_run_builds_a_record_that_meets_the_schema(cell_replies: object) -> None:
-    """The document of one run passes the check that the writer runs."""
-    sender, receiver = pair(receiver_extra={"cell": cell_replies})
-    runner = orchestrator(sender, receiver)
-    runner.assign_roles(2749382104)
-    entries = [runner.run_cell(0, CONDITION, BROADCAST)]
+# The keys that the record copies from the cell reply of the receiver. The
+# reply also states cell_id, which the record takes from the plan.
+READ_BACK_KEYS = ("channel", "payload_bytes", "power_set_value_read_back")
 
+# Every value that the record copies from a reply: the node, the command, and
+# the key. A counter that a later change adds to a stats reply enters these
+# cases as well. The keys err and count sit inside an entry of send_errors.
+COPIED_VALUES = [
+    *(("receiver", "cell", key) for key in READ_BACK_KEYS),
+    ("sender", "go", "frames_sent"),
+    *(("sender", "stats", key) for key in (*sender_stats(), "err", "count")),
+    *(("receiver", "stats", key) for key in receiver_stats()),
+]
+
+# One value of each kind that a damaged line can put under a key.
+WRONG_VALUES = {
+    "a text": "damaged",
+    "a null": None,
+    "a boolean": True,
+    "a negative number": -1,
+    "a fraction": 1.5,
+    "a list": [1],
+    "an object": {"value": 1},
+}
+
+# The kinds that are no fault under a key. An RSSI is negative and can hold a
+# fraction, and an error code is a text.
+PERMITTED_KINDS = {
+    **dict.fromkeys(RSSI_KEYS, ("a negative number", "a fraction")),
+    "err": ("a text",),
+}
+
+# A histogram whose list is wrong in its length or in one bin.
+WRONG_HISTOGRAMS = {
+    "15 bins": [0] * (EXPECTED_BINS - 1),
+    "a text in one bin": [0] * (EXPECTED_BINS - 1) + ["damaged"],
+}
+
+
+def _permits(key: str, kind: str) -> bool:
+    """Returns whether a kind of value is no fault under a key."""
+    return kind in PERMITTED_KINDS.get(key, ())
+
+
+FAULTY_VALUES = [
+    pytest.param(node, command, key, value, id=f"{node} {command} {key} {kind}")
+    for node, command, key in COPIED_VALUES
+    for kind, value in {
+        **WRONG_VALUES,
+        **(WRONG_HISTOGRAMS if key.endswith("_histogram") else {}),
+    }.items()
+    if not _permits(key, kind)
+]
+
+PERMITTED_VALUES = [
+    pytest.param(node, command, key, value, id=f"{node} {command} {key} {kind}")
+    for node, command, key in COPIED_VALUES
+    for kind, value in WRONG_VALUES.items()
+    if _permits(key, kind)
+]
+
+# The two places at which the host is stricter than the schema. JSON holds no
+# NaN and no infinite number, and a node writes no decimal point in a counter.
+STRICTER_VALUES = [
+    *(
+        pytest.param("receiver", "stats", key, value, id=f"{key} {value}")
+        for key in RSSI_KEYS
+        for value in (math.nan, math.inf, -math.inf)
+    ),
+    pytest.param("receiver", "cell", "channel", 1.0, id="channel 1.0"),
+    pytest.param("sender", "go", "frames_sent", 2000.0, id="frames_sent 2000.0"),
+    pytest.param("sender", "stats", "packets_sent", 2000.0, id="packets_sent 2000.0"),
+]
+
+# How an error names each reply.
+REPLY_NAMES = {
+    ("receiver", "cell"): "the cell reply of the receiver",
+    ("sender", "go"): "the last go reply of the sender",
+    ("sender", "stats"): "the stats reply of the sender",
+    ("receiver", "stats"): "the stats reply of the receiver",
+}
+
+# The commands that each node took when the run stops at a reply. The first
+# list holds the sender, and the second list holds the receiver.
+COMMANDS_BEFORE_THE_STOP = {
+    ("receiver", "cell"): (["role"], ["role", "cell"]),
+    ("sender", "go"): (["role", "cell", "go"], ["role", "cell"]),
+    ("receiver", "stats"): (["role", "cell", "go"], ["role", "cell", "stats"]),
+    ("sender", "stats"): (
+        ["role", "cell", "go", "stats"],
+        ["role", "cell", "stats"],
+    ),
+}
+
+
+def healthy_reply(node: str, command: str) -> dict[str, Any]:
+    """Builds the fields of a reply that the host accepts."""
+    if command == "cell":
+        return read_back()
+    if command == "go":
+        return {"cell_id": 0, "done": True, "frames_sent": PACKETS_SENT}
+    return sender_stats() if node == "sender" else receiver_stats()
+
+
+def reply_with(node: str, command: str, key: str, value: object) -> dict[str, Any]:
+    """Builds the fields of a reply that states one value of a case."""
+    fields = healthy_reply(node, command)
+    if key in {"err", "count"}:
+        (entry,) = fields["send_errors"]
+        entry[key] = value
+    else:
+        fields[key] = value
+    return fields
+
+
+def entry_with(node: str, command: str, key: str, value: object) -> dict[str, Any]:
+    """Builds the entry that a host without a check makes of such a reply."""
+    sender, receiver = pair()
+    (entry,) = orchestrator(sender, receiver).run_cell(0, CONDITION, BROADCAST)
+    if key == "send_errors":
+        entry["sender"][key] = value
+    elif key == "err":
+        entry["sender"]["send_errors"][0][key] = value
+    elif key == "count":
+        entry["sender"]["send_errors"][0][key]["value"] = value
+    else:
+        section = "read_back" if command == "cell" else node
+        entry[section][key]["value"] = value
+    return entry
+
+
+def stop_at(
+    node: str, command: str, fields: dict[str, Any]
+) -> tuple[BolisCellStoppedError, tuple[list[str], list[str]]]:
+    """Runs one broadcast cell that stops at a faulty reply.
+
+    Args:
+        node: The node that sends the reply, sender or receiver.
+        command: The command that the reply answers.
+        fields: The fields of the reply.
+
+    Returns:
+        The error of the cell, and the commands that the sender and the
+        receiver took.
+    """
+    sender, receiver = pair(**{f"{node}_extra": {command: fields}})
+    runner = orchestrator(sender, receiver)
+    runner.assign_roles(RUN_ID)
+    with pytest.raises(BolisCellStoppedError) as caught:
+        runner.run_cell(0, CONDITION, BROADCAST)
+    return caught.value, (
+        [name for name, _ in sender.sent],
+        [name for name, _ in receiver.sent],
+    )
+
+
+@pytest.mark.parametrize(
+    ("node", "command", "key"),
+    [case for case in COPIED_VALUES if case[1] != "stats"],
+)
+def test_a_cell_or_go_reply_without_a_key_stops_the_run(
+    node: str, command: str, key: str
+) -> None:
+    """A faulty cell reply stops the run before the sender takes a command."""
+    fields = without(healthy_reply(node, command), key)
+
+    error, commands = stop_at(node, command, fields)
+
+    assert str(error) == f"{REPLY_NAMES[node, command]} states no {key!r}."
+    assert error.entries == []
+    assert commands == COMMANDS_BEFORE_THE_STOP[node, command]
+
+
+@pytest.mark.parametrize(("node", "command", "key", "value"), FAULTY_VALUES)
+def test_a_reply_with_a_wrong_value_stops_the_run(
+    node: str, command: str, key: str, value: object
+) -> None:
+    """The error names the reply, the node, and the key, and not the value."""
+    error, commands = stop_at(node, command, reply_with(node, command, key, value))
+
+    reason = f"{REPLY_NAMES[node, command]} states {key!r} with a value that is not "
+    assert str(error).startswith(reason)
+    assert "damaged" not in str(error)
+    assert error.entries == []
+    # The list holds each command once, so nothing ran again.
+    assert commands == COMMANDS_BEFORE_THE_STOP[node, command]
+
+
+@pytest.mark.parametrize(("node", "command", "key", "value"), FAULTY_VALUES)
+def test_the_schema_refuses_each_wrong_value(
+    node: str, command: str, key: str, value: object
+) -> None:
+    """The check and the schema state one rule."""
+    document = record_of([entry_with(node, command, key, value)])
+
+    with pytest.raises(BolisRecordError):
+        validate_record(document)
+    # The writer states the first error alone, and a wrong packets_received
+    # also breaks the rule for the RSSI. One of the errors names the key.
+    schema = load_schema()
+    errors = jsonschema.validators.validator_for(schema)(schema).iter_errors(document)
+    assert any(key in error.absolute_path for error in errors)
+
+
+@pytest.mark.parametrize(("node", "command", "key", "value"), PERMITTED_VALUES)
+def test_the_check_accepts_what_the_schema_accepts(
+    node: str, command: str, key: str, value: object
+) -> None:
+    """A negative RSSI and an unknown error code are no faults."""
+    fields = reply_with(node, command, key, value)
+    sender, receiver = pair(**{f"{node}_extra": {command: fields}})
+
+    entries = orchestrator(sender, receiver).run_cell(0, CONDITION, BROADCAST)
+
+    assert entries == [entry_with(node, command, key, value)]
+    validate_record(record_of(entries))
+
+
+@pytest.mark.parametrize(("node", "command", "key", "value"), STRICTER_VALUES)
+def test_the_check_refuses_two_kinds_that_the_schema_accepts(
+    node: str, command: str, key: str, value: float
+) -> None:
+    """The schema alone does not keep such a value out of a record."""
+    validate_record(record_of([entry_with(node, command, key, value)]))
+
+    error, commands = stop_at(node, command, reply_with(node, command, key, value))
+
+    assert f"states {key!r} with a value that is not " in str(error)
+    assert commands == COMMANDS_BEFORE_THE_STOP[node, command]
+
+
+def test_a_text_in_place_of_a_count_states_no_false_reason() -> None:
+    """A conversion of the text would give 12 packets sent and 1987 received."""
+    fields = sender_stats(packets_sent="12")
+
+    error, _commands = stop_at("sender", "stats", fields)
+
+    assert "'packets_sent'" in str(error)
+    assert "more packets" not in str(error)
+    assert error.entries == []
+
+
+@pytest.mark.parametrize(
+    "faulty",
+    [without(read_back(), "channel"), {**read_back(), "channel": "damaged"}],
+    ids=["no key", "a wrong value"],
+)
+@pytest.mark.parametrize("error", FAILED_ATTEMPTS)
+def test_a_faulty_cell_reply_of_a_rerun_keeps_the_first_attempt(
+    error: BolisError, faulty: dict[str, Any]
+) -> None:
+    """The first attempt ended, so its entry stays with its own values."""
+    sender, receiver = pair(
+        sender_extra={"go": one_failed_go(error)},
+        receiver_extra={"cell": [reported_read_back(), faulty]},
+    )
+    runner = orchestrator(sender, receiver)
+    runner.assign_roles(RUN_ID)
+
+    with pytest.raises(BolisCellStoppedError, match="the cell reply") as caught:
+        runner.run_cell(0, CONDITION, BROADCAST)
+
+    (entry,) = caught.value.entries
+    assert entry["valid"] is False
+    assert entry["invalid_reason"] == str(error)
+    assert entry["read_back"] == REPORTED_SECTION
+    assert [name for name, _ in sender.sent].count("go") == 1
+    validate_record(record_of([entry]))
+
+
+def record_of(entries: list[dict[str, Any]]) -> dict[str, Any]:
+    """Builds the record of a run that holds the entries of one cell."""
     bench = Bench(
         country_code="01",
         power_save="none",
         declared_text={"distance": "2 m", "antenna": "on board"},
     )
-    document = {
+    return {
+        "record_version": 1,
         "run": build_run(
             2749382104,
             started_at="2026-11-13T09:00:00Z",
@@ -760,11 +1020,25 @@ def test_a_run_builds_a_record_that_meets_the_schema(cell_replies: object) -> No
         "nodes": build_nodes(hello(), hello()),
         "setup": build_setup(_plan(), bench, "disabled"),
         "declared": build_declared(bench),
-        "cells": build_cells(entries),
+        "cells": build_cells([entries]),
     }
-    document["record_version"] = 1
 
-    validate_record(document)
+
+@pytest.mark.parametrize(
+    "cell_replies",
+    [
+        read_back(),
+        [BolisNodeResetError(3), read_back()],
+    ],
+    ids=["every attempt is valid", "one attempt drew no cell reply"],
+)
+def test_a_run_builds_a_record_that_meets_the_schema(cell_replies: object) -> None:
+    """The document of one run passes the check that the writer runs."""
+    sender, receiver = pair(receiver_extra={"cell": cell_replies})
+    runner = orchestrator(sender, receiver)
+    runner.assign_roles(2749382104)
+
+    validate_record(record_of(runner.run_cell(0, CONDITION, BROADCAST)))
 
 
 def test_a_record_of_a_run_states_no_mac_address() -> None:

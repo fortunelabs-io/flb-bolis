@@ -21,10 +21,13 @@ the record of every attempt that ended, and the attempts of the cell in which
 the run stopped are part of it
 (record docs/adr/2026-11-12-run-record-format.md).
 
-The host checks the stats reply of each node before the pass enters the
-record. A reply that lacks a counter, or whose RSSI does not agree with its
-count of received packets, stops the run without a rerun
-(record docs/adr/2026-12-26-the-rssi-of-a-pass-without-packets.md).
+The host checks each reply that it copies into the record when it reads the
+reply: the cell reply of the receiver, the last go reply, and the stats reply
+of each node. A reply that lacks a key, that holds a value which the schema
+refuses, or whose RSSI does not agree with its count of received packets, stops
+the run without a rerun, and the host keeps the cells that ran
+(records docs/adr/2026-11-12-run-record-format.md and
+docs/adr/2026-12-26-the-rssi-of-a-pass-without-packets.md).
 
 An observer follows the run, such as the display of `bolis.console`. It sends
 nothing to a node, so a run with an observer and a run without one send the
@@ -32,6 +35,7 @@ same commands. A failure inside the observer turns the observer off, and the
 run goes on.
 """
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
@@ -68,6 +72,16 @@ CELL_ATTEMPTS: Final = 2
 BROADCAST: Final = "broadcast"
 UNICAST: Final = "unicast"
 
+# The keys that the record copies from the cell reply of the receiver.
+READ_BACK_KEYS: Final = ("channel", "payload_bytes", "power_set_value_read_back")
+
+# The key that the record copies from the last go reply of a pass.
+FRAMES_SENT: Final = "frames_sent"
+
+# The bins of every histogram that a node reports (record
+# docs/adr/2026-11-11-control-line-command-fields.md).
+HISTOGRAM_BINS: Final = 16
+
 # The counters that a sender states in its stats reply, and that the record
 # holds under the same names.
 SENDER_COUNTERS: Final = (
@@ -80,10 +94,11 @@ SENDER_COUNTERS: Final = (
 )
 
 # The other keys of a sender stats reply. SEND_ERRORS holds one object per
-# error code, and each object carries the keys of SEND_ERROR_KEYS.
+# error code, and each object carries SEND_ERROR_CODE and SEND_ERROR_COUNT.
 CALLBACK_HISTOGRAM: Final = "send_to_callback_us_histogram"
 SEND_ERRORS: Final = "send_errors"
-SEND_ERROR_KEYS: Final = ("err", "count")
+SEND_ERROR_CODE: Final = "err"
+SEND_ERROR_COUNT: Final = "count"
 
 # The counters that a receiver states in its stats reply. dropped_packets
 # states the packets that the node itself did not process, which record
@@ -363,8 +378,8 @@ class Orchestrator:
 
         Raises:
             BolisPassSilentError: The rerun of the pass fell silent.
-            BolisRunError: The stats reply of a node is faulty, and no rerun
-                starts.
+            BolisRunError: The cell, go, or stats reply of a node is faulty,
+                and no rerun starts.
         """
         for attempt in range(CELL_ATTEMPTS):
             # Each attempt starts with no reply, so a rerun never states the
@@ -376,9 +391,13 @@ class Orchestrator:
                     self._assign_roles_again()
                 # The receiver listens on the new channel before the first
                 # frame leaves the sender (thinkbook section 7).
-                read_back = self._receiver.command(
+                reply = self._receiver.command(
                     "cell", _cell_fields(cell_id, condition, name)
                 ).fields
+                # The check comes before the sender takes a command, so a
+                # faulty reply costs no pass and reaches no entry.
+                _check_cell_reply(reply)
+                read_back = reply
                 entries.append(self._one_pass(cell_id, condition, name, read_back))
                 return
             except (BolisNodeResetError, BolisPassSilentError) as error:
@@ -452,7 +471,8 @@ class Orchestrator:
             The entry of this pass.
 
         Raises:
-            BolisRunError: The stats reply of a node is faulty.
+            BolisRunError: The last go reply, or the stats reply of a node, is
+                faulty.
         """
         self._sender.command("cell", _cell_fields(cell_id, condition, name))
 
@@ -460,6 +480,7 @@ class Orchestrator:
             {"cell_id": cell_id, "pass": name, "frames": condition["frames"]},
             on_progress=lambda reply: self._report_progress(cell_id, name, reply),
         )
+        _check_go_reply(done.fields)
         self._report_progress(cell_id, name, done)
         self._sleep(self._settle_s)
 
@@ -617,32 +638,164 @@ def _read_back_section(reply: Mapping[str, Any]) -> dict[str, Any]:
     """Labels the values that the receiver reported in its cell reply.
 
     Args:
-        reply: The fields of the cell reply of the receiver.
+        reply: The fields of the cell reply of the receiver, which
+            `_check_cell_reply` accepted.
 
     Returns:
         The read-back section of a cell entry.
     """
-    return {
-        "channel": measured(reply["channel"]),
-        "payload_bytes": measured(reply["payload_bytes"]),
-        "power_set_value_read_back": measured(reply["power_set_value_read_back"]),
-    }
+    return {name: measured(reply[name]) for name in READ_BACK_KEYS}
 
 
-def _require_keys(node: str, holder: Mapping[str, Any], names: Sequence[str]) -> None:
-    """Checks that a stats reply states every key of a list.
+def _is_count(value: object) -> bool:
+    """Returns whether a value is a counter of a node.
+
+    Python counts a boolean as an integer, and a counter is not one. A number
+    with a decimal point is no counter either, because a node writes none.
 
     Args:
-        node: The node that sent the reply, sender or receiver.
+        value: The value under one key of a reply.
+
+    Returns:
+        True for a whole number of 0 or more.
+    """
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _is_level(value: object) -> bool:
+    """Returns whether a value is an RSSI of a node.
+
+    The JSON reader of Python accepts NaN and an infinite number. JSON holds
+    neither of them, so a record that states one is a file that another reader
+    refuses.
+
+    Args:
+        value: The value under one key of a reply.
+
+    Returns:
+        True for a finite number of either sign.
+    """
+    if isinstance(value, float):
+        return math.isfinite(value)
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_histogram(value: object) -> bool:
+    """Returns whether a value is a histogram of a node.
+
+    Args:
+        value: The value under one key of a reply.
+
+    Returns:
+        True for a list that holds one counter per bin.
+    """
+    return (
+        isinstance(value, list)
+        and len(value) == HISTOGRAM_BINS
+        and all(_is_count(count) for count in value)
+    )
+
+
+def _is_object_list(value: object) -> bool:
+    """Returns whether a value is a list that holds objects alone.
+
+    Args:
+        value: The value under one key of a reply.
+
+    Returns:
+        True for a list of objects, and for an empty list.
+    """
+    return isinstance(value, list) and all(isinstance(entry, dict) for entry in value)
+
+
+def _is_text(value: object) -> bool:
+    """Returns whether a value is a text.
+
+    Args:
+        value: The value under one key of a reply.
+
+    Returns:
+        True for a text, and for an empty one.
+    """
+    return isinstance(value, str)
+
+
+@dataclass(frozen=True)
+class _ValueRule:
+    """What the record accepts under one kind of key.
+
+    Attributes:
+        accepts: Returns whether a value meets the rule.
+        description: What a value that meets the rule is, for the error.
+    """
+
+    accepts: Callable[[object], bool]
+    description: str
+
+
+# The rules that schema/run-record.schema.json states for the values that a
+# node reports. The tests compare the two for every key that the host copies.
+_COUNT: Final = _ValueRule(_is_count, "a whole number of 0 or more")
+_LEVEL: Final = _ValueRule(_is_level, "a finite number")
+_HISTOGRAM: Final = _ValueRule(_is_histogram, f"a list of {HISTOGRAM_BINS} counters")
+_OBJECT_LIST: Final = _ValueRule(_is_object_list, "a list of objects")
+_TEXT: Final = _ValueRule(_is_text, "a text")
+
+
+def _require(
+    source: str, holder: Mapping[str, Any], names: Sequence[str], rule: _ValueRule
+) -> None:
+    """Checks that a reply states every key of a list, with a value of one kind.
+
+    The error does not quote the value. The record keeps the reason of a run
+    that stopped, and a damaged line can hold any text.
+
+    Args:
+        source: The reply and the node that sent it.
         holder: The fields of the reply, or one object inside the reply.
         names: The keys that the holder states.
+        rule: The rule that each value meets.
 
     Raises:
-        BolisRunError: A key is absent. The error names the node and the key.
+        BolisRunError: A key is absent, or its value does not meet the rule.
+            The error names the reply, the node, and the key.
     """
     for name in names:
         if name not in holder:
-            raise BolisRunError(f"the stats reply of the {node} states no {name!r}.")
+            raise BolisRunError(f"{source} states no {name!r}.")
+        if not rule.accepts(holder[name]):
+            raise BolisRunError(
+                f"{source} states {name!r} with a value that is not {rule.description}."
+            )
+
+
+def _check_cell_reply(reply: Mapping[str, Any]) -> None:
+    """Checks the cell reply of the receiver before the pass starts.
+
+    The record reads no value from the cell reply of the sender, so the host
+    checks the reply of the receiver alone.
+
+    Args:
+        reply: The fields of the cell reply of the receiver.
+
+    Raises:
+        BolisRunError: The reply lacks a read-back value, or it states one that
+            the record refuses.
+    """
+    _require("the cell reply of the receiver", reply, READ_BACK_KEYS, _COUNT)
+
+
+def _check_go_reply(done: Mapping[str, Any]) -> None:
+    """Checks the last go reply of a pass before the host reads the counters.
+
+    Args:
+        done: The fields of the go reply that stated done.
+
+    Raises:
+        BolisRunError: The reply lacks its frame count, or it states one that
+            the record refuses.
+    """
+    _require("the last go reply of the sender", done, (FRAMES_SENT,), _COUNT)
 
 
 def _check_sender_stats(stats: Mapping[str, Any]) -> None:
@@ -652,11 +805,16 @@ def _check_sender_stats(stats: Mapping[str, Any]) -> None:
         stats: The fields of the stats reply of the sender.
 
     Raises:
-        BolisRunError: The reply lacks a counter.
+        BolisRunError: The reply lacks a counter, or it states one that the
+            record refuses.
     """
-    _require_keys("sender", stats, (*SENDER_COUNTERS, CALLBACK_HISTOGRAM, SEND_ERRORS))
+    source = "the stats reply of the sender"
+    _require(source, stats, SENDER_COUNTERS, _COUNT)
+    _require(source, stats, (CALLBACK_HISTOGRAM,), _HISTOGRAM)
+    _require(source, stats, (SEND_ERRORS,), _OBJECT_LIST)
     for entry in stats[SEND_ERRORS]:
-        _require_keys("sender", entry, SEND_ERROR_KEYS)
+        _require(source, entry, (SEND_ERROR_CODE,), _TEXT)
+        _require(source, entry, (SEND_ERROR_COUNT,), _COUNT)
 
 
 def _check_receiver_stats(stats: Mapping[str, Any]) -> None:
@@ -670,18 +828,19 @@ def _check_receiver_stats(stats: Mapping[str, Any]) -> None:
         stats: The fields of the stats reply of the receiver.
 
     Raises:
-        BolisRunError: The reply lacks a counter, or it states an RSSI for a
-            pass that received no packet.
+        BolisRunError: The reply lacks a counter, it states one that the record
+            refuses, or it states an RSSI for a pass that received no packet.
     """
-    _require_keys("receiver", stats, (*RECEIVER_COUNTERS, LOSS_RUN_HISTOGRAM))
-    if stats["packets_received"] != 0:
-        _require_keys("receiver", stats, RECEIVER_LEVELS)
+    source = "the stats reply of the receiver"
+    _require(source, stats, RECEIVER_COUNTERS, _COUNT)
+    _require(source, stats, (LOSS_RUN_HISTOGRAM,), _HISTOGRAM)
+    if stats["packets_received"] > 0:
+        _require(source, stats, RECEIVER_LEVELS, _LEVEL)
         return
     for name in RECEIVER_LEVELS:
         if name in stats:
             raise BolisRunError(
-                f"the stats reply of the receiver states {name!r} for a pass that "
-                "received 0 packets."
+                f"{source} states {name!r} for a pass that received 0 packets."
             )
 
 
@@ -694,17 +853,22 @@ def _sender_section(
     because the sender states it when the pass ends.
 
     Args:
-        stats: The fields of the stats reply of the sender.
-        done: The fields of the go reply that stated done.
+        stats: The fields of the stats reply of the sender, which
+            `_check_sender_stats` accepted.
+        done: The fields of the go reply that stated done, which
+            `_check_go_reply` accepted.
 
     Returns:
         The sender section of a cell entry.
     """
     section: dict[str, Any] = {name: measured(stats[name]) for name in SENDER_COUNTERS}
-    section["frames_sent"] = measured(done["frames_sent"])
+    section[FRAMES_SENT] = measured(done[FRAMES_SENT])
     section[CALLBACK_HISTOGRAM] = measured_list(list(stats[CALLBACK_HISTOGRAM]))
     section[SEND_ERRORS] = [
-        {"err": entry["err"], "count": measured(entry["count"])}
+        {
+            SEND_ERROR_CODE: entry[SEND_ERROR_CODE],
+            SEND_ERROR_COUNT: measured(entry[SEND_ERROR_COUNT]),
+        }
         for entry in stats[SEND_ERRORS]
     ]
     return section
@@ -740,16 +904,18 @@ def _loss_sections(
 
     Args:
         name: The pass, broadcast or unicast.
-        sender: The fields of the stats reply of the sender.
-        receiver: The fields of the stats reply of the receiver.
+        sender: The fields of the stats reply of the sender, which
+            `_check_sender_stats` accepted.
+        receiver: The fields of the stats reply of the receiver, which
+            `_check_receiver_stats` accepted.
 
     Returns:
         The loss quantities of this pass, or None when the counters disagree.
     """
-    packets_sent = int(sender["packets_sent"])
-    packets_received = int(receiver["packets_received"])
-    messages_sent = int(sender["messages_sent"])
-    messages_complete = int(receiver["messages_complete"])
+    packets_sent: int = sender["packets_sent"]
+    packets_received: int = receiver["packets_received"]
+    messages_sent: int = sender["messages_sent"]
+    messages_complete: int = receiver["messages_complete"]
 
     if packets_received > packets_sent or messages_complete > messages_sent:
         return None
@@ -762,7 +928,7 @@ def _loss_sections(
             )
         else:
             sections["post_retry_loss"] = loss_quantity(
-                int(sender["callback_failed"]), packets_sent
+                sender["callback_failed"], packets_sent
             )
     if messages_sent > 0:
         sections["message_loss"] = loss_quantity(
