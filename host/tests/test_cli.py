@@ -429,7 +429,7 @@ class _FakeLine:
         self.goes_seen = 0
         self.is_pass_open = False
         self.on_wait: Callable[[], None] = lambda: None
-        self.stats_by_cell: Mapping[object, dict[str, object]] = {}
+        self.replies: Mapping[tuple[str, str, object], dict[str, object]] = {}
         self.sent: list[tuple[str, dict[str, object]]] = []
 
     def command(self, name: str, fields: dict[str, object] | None = None) -> object:
@@ -446,20 +446,25 @@ class _FakeLine:
             self.cells_seen += 1
             if 0 <= self.refuse_cell_from < self.cells_seen:
                 raise BolisError("the node refused the channel of that cell.")
-            return _FakeReply(
-                {
-                    "cell_id": given["cell_id"],
-                    "channel": given["channel"],
-                    "payload_bytes": given["payload_bytes"],
-                    "power_set_value_read_back": given["power_set_value"],
-                }
-            )
+            healthy = {
+                "cell_id": given["cell_id"],
+                "channel": given["channel"],
+                "payload_bytes": given["payload_bytes"],
+                "power_set_value_read_back": given["power_set_value"],
+            }
+            return self.scripted(name, given["cell_id"], healthy)
         if name == "stats":
             counters = (
                 sender_counters() if self.role == "sender" else receiver_counters()
             )
-            return _FakeReply(self.stats_by_cell.get(given["cell_id"], counters))
+            return self.scripted(name, given["cell_id"], counters)
         raise AssertionError(f"the run sent an unexpected command: {name}")
+
+    def scripted(
+        self, name: str, cell_id: object, healthy: dict[str, object]
+    ) -> _FakeReply:
+        """Returns the reply that a case scripts for a cell, or a healthy one."""
+        return _FakeReply(self.replies.get((self.role, name, cell_id), healthy))
 
     def run_pass(self, fields: dict[str, object], on_progress: object = None) -> object:
         """Answers the go command with a finished pass."""
@@ -470,13 +475,12 @@ class _FakeLine:
             raise self.go_error
         if fields["cell_id"] == self.silent_cell:
             raise BolisPassSilentError(len(self.sent), 3.0, 700)
-        return _FakeReply(
-            {
-                "cell_id": fields["cell_id"],
-                "done": True,
-                "frames_sent": fields["frames"],
-            }
-        )
+        healthy = {
+            "cell_id": fields["cell_id"],
+            "done": True,
+            "frames_sent": fields["frames"],
+        }
+        return self.scripted("go", fields["cell_id"], healthy)
 
     def wait_for_pass_end(self) -> None:
         """Ends the pass that an interruption left, after the case looked."""
@@ -495,7 +499,7 @@ def attach_fake_nodes(  # noqa: PLR0913
     go_error: BaseException | None = None,
     receiver_error: BolisError | None = None,
     on_wait: Callable[[], None] = lambda: None,
-    stats: Mapping[str, Mapping[object, dict[str, object]]] | None = None,
+    replies: Mapping[tuple[str, str, object], dict[str, object]] | None = None,
 ) -> dict[str, _FakeLine]:
     """Gives the run two nodes that answer from a script and hold no device.
 
@@ -512,8 +516,9 @@ def attach_fake_nodes(  # noqa: PLR0913
         go_error: What that go command raises in place of a Ctrl-C.
         receiver_error: What the hello command of the receiver raises.
         on_wait: What happens while the host waits for the end of a pass.
-        stats: The stats reply of a node in a cell, by role and by cell. A cell
-            counts from 0. Every other cell draws a healthy reply.
+        replies: The reply to a cell, go, or stats command, by role, command,
+            and cell. A cell counts from 0. Every other command draws a healthy
+            reply.
 
     Returns:
         The two transports, by role.
@@ -535,7 +540,7 @@ def attach_fake_nodes(  # noqa: PLR0913
             line.on_wait = on_wait
         else:
             line.hello_error = receiver_error
-        line.stats_by_cell = (stats or {}).get(line.role, {})
+        line.replies = replies or {}
         lines[line.role] = line
         return line
 
@@ -778,7 +783,9 @@ def test_a_cell_that_received_no_packet_does_not_stop_the_run(
     empty_cell = 4
     attach_fake_nodes(
         monkeypatch,
-        stats={"receiver": {empty_cell: receiver_counters_without_packets()}},
+        replies={
+            ("receiver", "stats", empty_cell): receiver_counters_without_packets()
+        },
     )
 
     assert main(["run", *PORTS, "--out", str(tmp_path), "--mode", mode]) == 0
@@ -804,49 +811,109 @@ def test_a_cell_that_received_no_packet_does_not_stop_the_run(
     assert empty[0]["first_attempt_loss"]["ratio"]["value"] == 1.0
 
 
-# One faulty reply per case: the node, its counters, and what the error states.
-FAULTY_STATS = [
+def cell_reply() -> dict[str, object]:
+    """Builds the read-back values that a receiver states for one cell."""
+    return {"channel": 1, "payload_bytes": 128, "power_set_value_read_back": 44}
+
+
+# One faulty reply per case: the node, the command, the fields of the reply, and
+# the reason that the run states.
+FAULTY_REPLIES = [
     (
         "receiver",
+        "cell",
+        {"channel": 1, "payload_bytes": 128},
+        "the cell reply of the receiver states no 'power_set_value_read_back'.",
+    ),
+    (
+        "receiver",
+        "cell",
+        {**cell_reply(), "channel": None},
+        "the cell reply of the receiver states 'channel' with a value that is not a "
+        "whole number of 0 or more.",
+    ),
+    (
+        "sender",
+        "go",
+        {"done": True},
+        "the last go reply of the sender states no 'frames_sent'.",
+    ),
+    (
+        "sender",
+        "go",
+        {"done": True, "frames_sent": -1},
+        "the last go reply of the sender states 'frames_sent' with a value that is "
+        "not a whole number of 0 or more.",
+    ),
+    (
+        "receiver",
+        "stats",
         {**receiver_counters_without_packets(), "packets_received": 1990},
-        "states no 'rssi_min_dbm'.",
+        "the stats reply of the receiver states no 'rssi_min_dbm'.",
     ),
     (
         "receiver",
+        "stats",
         {**receiver_counters(), "packets_received": 0},
-        "states 'rssi_min_dbm' for a pass that received 0 packets.",
+        "the stats reply of the receiver states 'rssi_min_dbm' for a pass that "
+        "received 0 packets.",
     ),
-    ("receiver", {"packets_received": 1990}, "states no 'duplicates'."),
-    ("sender", {"packets_sent": 2000}, "states no 'messages_sent'."),
+    (
+        "receiver",
+        "stats",
+        {"packets_received": 1990},
+        "the stats reply of the receiver states no 'duplicates'.",
+    ),
+    (
+        "receiver",
+        "stats",
+        {**receiver_counters(), "rssi_mean_dbm": "-63.5"},
+        "the stats reply of the receiver states 'rssi_mean_dbm' with a value that is "
+        "not a finite number.",
+    ),
+    (
+        "sender",
+        "stats",
+        {"packets_sent": 2000},
+        "the stats reply of the sender states no 'messages_sent'.",
+    ),
+    (
+        "sender",
+        "stats",
+        {**sender_counters(), "packets_sent": "12"},
+        "the stats reply of the sender states 'packets_sent' with a value that is "
+        "not a whole number of 0 or more.",
+    ),
 ]
 
 
-@pytest.mark.parametrize("faulty", FAULTY_STATS, ids=lambda faulty: faulty[2])
-def test_a_faulty_stats_reply_keeps_the_finished_cells(
+@pytest.mark.parametrize("faulty", FAULTY_REPLIES, ids=lambda faulty: faulty[3])
+def test_a_faulty_reply_keeps_the_finished_cells(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
-    faulty: tuple[str, dict[str, object], str],
+    faulty: tuple[str, str, dict[str, object], str],
 ) -> None:
     """The run stops in the cell of the reply, and the record holds the rest."""
-    node, counters, fault = faulty
-    lines = attach_fake_nodes(monkeypatch, stats={node: {2: counters}})
+    node, command, fields, reason = faulty
+    lines = attach_fake_nodes(monkeypatch, replies={(node, command, 2): fields})
 
     assert main(["run", *PORTS, "--out", str(tmp_path), "--quiet"]) == 1
 
+    # The read checks the record against the schema.
     document = read_only_record(tmp_path)
-    reason = f"the stats reply of the {node} {fault}"
     assert document["run"]["status"] == "stopped"
     assert document["run"]["stopped_reason"] == f"cell 3 stopped the run: {reason}"
     assert [(entry["cell_id"], entry["valid"]) for entry in document["cells"]] == [
         (0, True),
         (1, True),
     ]
-    # Each cell sent one go, so the host ran no pass again.
+    # Each cell sent one go, so the host ran no pass again. A faulty cell reply
+    # stops the run before the go of its cell.
     started = [
         fields["cell_id"] for name, fields in lines["sender"].sent if name == "go"
     ]
-    assert started == [0, 1, 2]
+    assert started == ([0, 1] if command == "cell" else [0, 1, 2])
 
     captured = capsys.readouterr()
     assert captured.out.startswith("2 of 108 cells are saved.\n")
