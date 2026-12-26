@@ -36,6 +36,7 @@
 
 #include "bol_console.h"
 #include "bol_json.h"
+#include "bol_led.h"
 #include "bol_node.h"
 #include "bol_radio.h"
 #include "bol_receiver.h"
@@ -827,6 +828,12 @@ static esp_err_t bol_handle_cell(const char *object, size_t length_bytes, uint32
         ret = bol_receiver_arm(&armed_pass);
     }
     if (ret == ESP_OK) {
+        bol_led_event(BOL_LED_EVENT_CELL_APPLIED);
+
+        if (s_node.role == BOL_ROLE_RECEIVER) {
+            bol_led_event(BOL_LED_EVENT_RECEIVER_BEGAN);
+        }
+
         // cppcheck-suppress misra-c2012-21.6 ; D-001
         const int written = snprintf(s_reply, sizeof(s_reply),
                                      BOL_LINE_PREFIX
@@ -891,6 +898,7 @@ static esp_err_t bol_handle_go(const char *object, size_t length_bytes, uint32_t
     bol_pass_t pass = BOL_PASS_BROADCAST;
     uint32_t cell_id = 0U;
     uint32_t frames = 0U;
+    bool is_accepted = false;
     esp_err_t ret;
 
     (void)memset(pass_text, 0, sizeof(pass_text));
@@ -929,6 +937,7 @@ static esp_err_t bol_handle_go(const char *object, size_t length_bytes, uint32_t
         // The guard runs after every check of this command and before the first
         // frame, so a failed check leaves the session of the previous pass in
         // place and a failed guard runs no pass.
+        is_accepted = true;
         ret = bol_guard_pass();
     }
     if (ret == ESP_OK) {
@@ -957,7 +966,13 @@ static esp_err_t bol_handle_go(const char *object, size_t length_bytes, uint32_t
         s_pass_address = (pass == BOL_PASS_UNICAST) ? s_node.peer_mac
                          : bol_radio_broadcast_address();
 
+        bol_led_event(BOL_LED_EVENT_SENDER_BEGAN);
         ret = bol_sender_run_pass(&port, &sender_pass, &s_sender_counters);
+    }
+    if (is_accepted) {
+        // A command that the checks above rejected is no error of a pass,
+        // because the reply states the rejection.
+        bol_led_event((ret == ESP_OK) ? BOL_LED_EVENT_PASS_ENDED : BOL_LED_EVENT_PASS_FAILED);
     }
     if (ret == ESP_OK) {
         ret = bol_reply_go(seq, s_node.condition.cell_id, true, s_sender_counters.packets_sent);
@@ -1108,6 +1123,9 @@ static esp_err_t bol_handle_stats(const char *object, size_t length_bytes, uint3
                 // A second stats command of one pass finds the pass closed,
                 // and that is not an error.
                 ret = finish_ret;
+            }
+            if (finish_ret == ESP_OK) {
+                bol_led_event(BOL_LED_EVENT_PASS_ENDED);
             }
         }
         if (ret == ESP_OK) {

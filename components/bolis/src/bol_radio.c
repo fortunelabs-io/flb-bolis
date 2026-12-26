@@ -24,6 +24,7 @@
 
 #include "bol_console.h"
 #include "bol_country.h"
+#include "bol_led.h"
 #include "bol_radio.h"
 
 /** @brief The address that a broadcast pass sends to. */
@@ -268,6 +269,9 @@ esp_err_t bol_start(void)
     // The call needs the address of an object. The mode itself does not change the result.
     wifi_mode_t mode = WIFI_MODE_NULL;
 
+    // The LED starts before the radio, so it can show a failure of the radio.
+    bol_led_start(bol_led_port());
+
     ret = esp_wifi_get_mode(&mode);
 
     if (ret != ESP_ERR_WIFI_NOT_INIT) {
@@ -281,6 +285,8 @@ esp_err_t bol_start(void)
             ESP_LOGE(radio_tag, "The radio did not start: %s", esp_err_to_name(ret));
         }
     }
+
+    bol_led_event((ret == ESP_OK) ? BOL_LED_EVENT_STARTED : BOL_LED_EVENT_START_FAILED);
 
     return ret;
 }
