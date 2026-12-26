@@ -14,8 +14,12 @@ stays in memory. No message, log, or record of this module states it
 
 A node that resets, or a pass that falls silent, invalidates the attempt. The
 host applies the role and the cell again and runs that cell once more
-(thinkbook section 11). A command that draws no reply inside its retry budget
-stops the run, and the host keeps the record of the cells that ran.
+(thinkbook section 11). A rerun that falls silent stops the run, and so does a
+command that draws no reply inside its retry budget
+(record docs/adr/2026-11-12-serial-transport-reply-timeouts.md). The host keeps
+the record of every attempt that ended, and the attempts of the cell in which
+the run stopped are part of it
+(record docs/adr/2026-11-12-run-record-format.md).
 
 An observer follows the run, such as the display of `bolis.console`. It sends
 nothing to a node, so a run with an observer and a run without one send the
@@ -93,6 +97,29 @@ class BolisRunError(BolisError):
     """Raised when a run cannot continue and the host keeps a partial record."""
 
 
+class BolisCellStoppedError(BolisRunError):
+    """Raised when a run stops inside a cell.
+
+    Each attempt is one entry of the run record (record
+    docs/adr/2026-11-12-run-record-format.md), so the error carries the
+    attempts of the cell that ended before the run stopped.
+
+    Attributes:
+        entries: One entry per attempt that ended, in the order that the
+            attempts ran. The list is empty when none ended.
+    """
+
+    def __init__(self, reason: str, entries: list[dict[str, Any]]) -> None:
+        """Builds the error from what stopped the run.
+
+        Args:
+            reason: What stopped the run.
+            entries: One entry per attempt of the cell that ended.
+        """
+        super().__init__(reason)
+        self.entries = entries
+
+
 @dataclass(frozen=True)
 class Bench:
     """What the user declared about the bench, and what Bolis set on it.
@@ -153,9 +180,13 @@ class RunObserver(Protocol):
     def cell_finished(self, cell_id: int, entries: Sequence[Mapping[str, Any]]) -> None:
         """Reports the entries of a cell that ran every pass.
 
+        A cell in which the run stops reports none, because the run states
+        why it stopped.
+
         Args:
             cell_id: The cell, 0 to 32767.
-            entries: One entry per pass, as the run record holds them.
+            entries: One entry per attempt, as the run record holds them. The
+                last entry of a pass is the attempt that stands.
         """
 
     def turn_off(self, error: Exception) -> None:
@@ -204,6 +235,8 @@ class Orchestrator:
         self._sleep = sleep
         self._settle_s = settle_s
         self._observer = observer
+        # A node that reset holds no role, so a rerun sends the run ID again.
+        self._run_id: int | None = None
 
     def _notify(self, event: Callable[[RunObserver], None]) -> None:
         """Sends one event to the observer, and turns off one that fails.
@@ -235,6 +268,7 @@ class Orchestrator:
         Raises:
             BolisRunError: A node stated no MAC address in its role reply.
         """
+        self._run_id = run_id
         reply = self._receiver.command("role", {"role": "receiver", "run_id": run_id})
         peer_mac = reply.fields.get("mac")
         if not isinstance(peer_mac, str):
@@ -246,7 +280,7 @@ class Orchestrator:
     def run_cell(
         self, cell_id: int, condition: Mapping[str, int], mode: str
     ) -> list[dict[str, Any]]:
-        """Runs one cell and returns one entry per pass of it.
+        """Runs one cell and returns one entry per attempt of it.
 
         Args:
             cell_id: The cell, 0 to 32767.
@@ -255,38 +289,76 @@ class Orchestrator:
             mode: The run mode, broadcast or unicast.
 
         Returns:
-            One entry per pass, in the order that the passes ran.
+            One entry per attempt, in the order that the attempts ran. A pass
+            that the host ran again holds the failed attempt first.
+
+        Raises:
+            BolisCellStoppedError: The run cannot continue. The error carries
+                the entries of the attempts that ended.
         """
         self._notify(lambda observer: observer.cell_started(cell_id))
         entries: list[dict[str, Any]] = []
-        for name in pass_names(mode):
-            entries.append(self._attempt_pass(cell_id, condition, name))
+        try:
+            for name in pass_names(mode):
+                self._attempt_pass(cell_id, condition, name, entries)
+        except BolisError as error:
+            raise BolisCellStoppedError(str(error), entries) from error
         self._notify(lambda observer: observer.cell_finished(cell_id, entries))
         return entries
 
     def _attempt_pass(
-        self, cell_id: int, condition: Mapping[str, int], name: str
-    ) -> dict[str, Any]:
+        self,
+        cell_id: int,
+        condition: Mapping[str, int],
+        name: str,
+        entries: list[dict[str, Any]],
+    ) -> None:
         """Runs one pass, and runs it again once when the run invalidates it.
 
         Args:
             cell_id: The cell, 0 to 32767.
             condition: The condition of this cell.
             name: The pass, broadcast or unicast.
+            entries: The entries of this cell. Each attempt that ends adds one,
+                so an attempt stays in the list when a later one raises.
 
-        Returns:
-            The entry of the attempt that stands.
+        Raises:
+            BolisPassSilentError: The rerun of the pass fell silent.
         """
-        entry: dict[str, Any] = {}
         for attempt in range(CELL_ATTEMPTS):
             try:
-                return self._one_pass(cell_id, condition, name)
+                if attempt > 0:
+                    self._assign_roles_again()
+                entries.append(self._one_pass(cell_id, condition, name))
+                return
             except (BolisNodeResetError, BolisPassSilentError) as error:
-                entry = self._invalid_entry(cell_id, condition, name, str(error))
-                if attempt + 1 == CELL_ATTEMPTS:
-                    return entry
-                self._report_retry(cell_id, name, error)
-        return entry
+                entries.append(
+                    self._invalid_entry(cell_id, condition, name, str(error))
+                )
+                if attempt + 1 < CELL_ATTEMPTS:
+                    self._report_retry(cell_id, name, error)
+                elif isinstance(error, BolisPassSilentError):
+                    raise
+                # The records state no response to a rerun that ends in a
+                # reset, so the pass stays invalid and the run goes on.
+
+    def _assign_roles_again(self) -> None:
+        """Gives each node the role of this run again, before a rerun.
+
+        A node that reset holds no role, and it refuses a cell without one.
+        The host cannot tell a silent pass from a reset whose banner it
+        missed, so it sends the roles before every rerun. A node that kept its
+        role takes the same role again.
+
+        Raises:
+            BolisRunError: The run assigned no role before its first cell.
+        """
+        if self._run_id is None:
+            raise BolisRunError(
+                "the host assigned no role before this cell, so it cannot run the "
+                "cell again."
+            )
+        self.assign_roles(self._run_id)
 
     def _report_retry(self, cell_id: int, name: str, error: BolisError) -> None:
         """Tells the observer that a pass runs again.
@@ -710,9 +782,9 @@ def build_cells(entries: Sequence[Sequence[Mapping[str, Any]]]) -> list[Any]:
     """Flattens the entries of every cell into the cells section.
 
     Args:
-        entries: One list of pass entries per cell, in run order.
+        entries: One list of attempt entries per cell, in run order.
 
     Returns:
-        Every entry, in the order that the passes ran.
+        Every entry, in the order that the attempts ran.
     """
     return [entry for cell in entries for entry in cell]

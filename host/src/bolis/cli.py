@@ -676,7 +676,9 @@ def _sweep(
 
     A run that loses a node keeps the cells that ran, because the record of a
     partial run still states what the bench measured
-    (decision 2026-11-12-serial-transport-reply-timeouts.md).
+    (decision 2026-11-12-serial-transport-reply-timeouts.md). It also keeps
+    the attempts of the cell in which it stopped, because a record that drops
+    an attempt cannot be audited (decision 2026-11-12-run-record-format.md).
 
     Args:
         runner: The orchestrator of this run.
@@ -687,11 +689,16 @@ def _sweep(
         The entries of every cell that ran, and the reason the run stopped, or
         None when the run reached the end of its plan.
     """
+    # The orchestrator imports pyserial, so it loads here as it does in
+    # _run_run.
+    from bolis.orchestrator import BolisCellStoppedError  # noqa: PLC0415
+
     entries: list[Any] = []
     for cell_id, cell in enumerate(plan.cells):
         try:
             entries.append(runner.run_cell(cell_id, condition_of(cell, plan), mode))
-        except BolisError as error:
+        except BolisCellStoppedError as error:
+            entries.append(error.entries)
             return entries, f"cell {cell_id} stopped the run: {error}"
     return entries, None
 

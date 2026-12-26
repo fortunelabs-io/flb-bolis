@@ -108,8 +108,13 @@ def plan() -> CellPlan:
 def entry(*, valid: bool = True, received: int = 1990) -> dict[str, Any]:
     """Builds the part of a cell entry that the display reads."""
     if not valid:
-        return {"valid": False, "invalid_reason": "the pass wrote nothing for 3.0 s."}
+        return {
+            "pass": "broadcast",
+            "valid": False,
+            "invalid_reason": "the pass wrote nothing for 3.0 s.",
+        }
     return {
+        "pass": "broadcast",
         "valid": True,
         "sender": {"packets_sent": {"value": FRAMES}},
         "receiver": {"packets_received": {"value": received}},
@@ -407,6 +412,25 @@ def test_a_cell_that_needs_attention_leaves_one_line(
     display.cell_finished(0, [left])
 
     assert stream.getvalue().count(expected) == 1
+
+
+@pytest.mark.parametrize(
+    ("rerun_is_valid", "state", "attention_lines"),
+    [(True, "valid", 0), (False, "invalid", 1)],
+)
+def test_the_last_attempt_of_a_pass_decides_its_cell(
+    rerun_is_valid: bool, state: str, attention_lines: int
+) -> None:
+    """A failed attempt that a rerun replaced leaves no line of its own."""
+    stream = io.StringIO()
+    display, _clock = display_of(RunDisplay, stream)
+
+    display.cell_started(0)
+    display.cell_finished(0, [entry(valid=False), entry(valid=rerun_is_valid)])
+
+    text = stream.getvalue()
+    assert f"cell 1/108 done, {state}, " in text
+    assert text.count("is invalid") == attention_lines
 
 
 def test_the_display_states_no_loss_of_a_cell() -> None:

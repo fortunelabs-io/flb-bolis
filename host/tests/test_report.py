@@ -187,6 +187,18 @@ def two_channels(
     ]
 
 
+def with_failed_attempts(cells: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Puts one failed attempt of the same cell and pass before each entry."""
+    result: list[dict[str, Any]] = []
+    for entry in cells:
+        failed = {
+            key: entry[key] for key in ("cell_id", "pass", "condition", "read_back")
+        }
+        reason = "the pass wrote nothing for 3.0 s."
+        result += [{**failed, "valid": False, "invalid_reason": reason}, entry]
+    return result
+
+
 def document_with(cells: list[dict[str, Any]], **run: object) -> dict[str, Any]:
     """Builds a run record whose cells a case states.
 
@@ -261,6 +273,22 @@ def test_a_pass_of_one_baseline_cell_has_a_band_of_zero() -> None:
     assert interval is not None
     assert interval.low == interval.high
     assert drift_band([cell(0)], baseline, "broadcast") == 0.0
+
+
+def test_a_failed_attempt_beside_its_rerun_changes_no_report() -> None:
+    """The report reads the valid attempt alone, so only the links differ."""
+    cells = [
+        *two_channels(LOW_LOSSES, HIGH_LOSSES),
+        cell(0, unicast=True),
+        cell(1, unicast=True, channel=SWEPT_CHANNEL_LOW),
+    ]
+    link = re.compile(r"#/cells/\d+/")
+
+    alone = render(document_with(cells), RECORD_NAME)
+    beside = render(document_with(with_failed_attempts(cells)), RECORD_NAME)
+
+    assert "Send-to-callback time of cell 1" in alone
+    assert link.sub("#/cells/", beside) == link.sub("#/cells/", alone)
 
 
 def test_a_pass_of_no_baseline_cell_has_no_interval() -> None:

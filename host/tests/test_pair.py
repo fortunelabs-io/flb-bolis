@@ -191,6 +191,22 @@ def test_an_invalid_visit_does_not_count() -> None:
     assert [entry.visits for entry in verdict.first.short_conditions] == [2]
 
 
+def test_a_failed_attempt_beside_its_rerun_changes_no_verdict() -> None:
+    """The pass test reads the valid attempt of a cell and not the failed one."""
+    first, second = passing_pair()
+    expected = format_verdict(judge_pair(first, second))
+    for entry in list(first["cells"]):
+        failed = copy.deepcopy(entry)
+        failed["valid"] = False
+        del failed["first_attempt_loss"]
+        first["cells"].insert(first["cells"].index(entry), failed)
+
+    verdict = judge_pair(first, second)
+
+    assert verdict.passed
+    assert format_verdict(verdict) == expected
+
+
 def test_intervals_apart_fail_the_pair() -> None:
     """Two baseline loss intervals that do not overlap fail the pair alone."""
     verdict = judge_pair(

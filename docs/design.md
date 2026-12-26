@@ -326,7 +326,7 @@ The keys of the format itself carry no label. `record_version`, the index of an 
 
 **The four labels.** `[measured]` marks a value counted or read on a node during the run. `[configured]` marks a value that Bolis set. `[derived]` marks a value computed only from `[measured]` values. `[declared]` marks a value that the user typed and that Bolis did not check. A value computed from a `[configured]` or `[declared]` input carries the label of that input, not `[derived]` ([`2026-10-01-number-origin-labels.md`](./adr/2026-10-01-number-origin-labels.md), [thinkbook section 9](./fortunelabs_bolis_thinkbook.md#9-run-record-and-origin-labels)).
 
-**A run that stops.** The `run` section carries `status`, which holds `complete` or `stopped`, and a `stopped` record carries `stopped_reason`. The host writes the record when a run stops, with the cells that ran ([`2026-11-12-run-record-format.md`](./adr/2026-11-12-run-record-format.md)).
+**A run that stops.** The `run` section carries `status`, which holds `complete` or `stopped`, and a `stopped` record carries `stopped_reason`. The host writes the record when a run stops, with the cells that ran. If the run stops inside a cell, the record also holds each attempt of that cell that ended ([`2026-11-12-run-record-format.md`](./adr/2026-11-12-run-record-format.md)).
 
 **A cell that a run invalidated.** Each entry of `cells` is one attempt. An entry carries `valid`, which holds false when the run invalidated that attempt, and the rerun of that cell is a further entry. A record therefore holds the attempt that failed beside the attempt that replaced it, so a reader filters on `valid` before computing a loss quantity ([`2026-11-12-run-record-format.md`](./adr/2026-11-12-run-record-format.md)).
 
@@ -416,7 +416,7 @@ A report states that the run belongs to a pair, and it states no verdict on the 
 
 The host does not retry a `go` command, because a retry sends the frames of a pass into a cell whose counters already moved. It marks the cell invalid and reruns it once, and if the rerun also falls silent it stops the run and keeps the partial record ([`2026-11-12-serial-transport-reply-timeouts.md`](./adr/2026-11-12-serial-transport-reply-timeouts.md)).
 
-A `hello` banner during a run costs the cell, because a reset node holds no role and no cell, so the host applies `role` and `cell` again before it reruns that cell ([`2026-11-12-serial-transport-reply-timeouts.md`](./adr/2026-11-12-serial-transport-reply-timeouts.md)).
+A `hello` banner during a run costs the cell, because a reset node holds no role and no cell, so the host applies `role` and `cell` again before it reruns that cell. It does the same after a silent pass, because it cannot tell that silence from a reset whose banner it missed ([`2026-11-12-serial-transport-reply-timeouts.md`](./adr/2026-11-12-serial-transport-reply-timeouts.md)).
 
 The `rejected_lines` counter separates a rejected line from a lost line after a run, and the host states it in the run record ([`2026-11-12-serial-transport-reply-timeouts.md`](./adr/2026-11-12-serial-transport-reply-timeouts.md)).
 
