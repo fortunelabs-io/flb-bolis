@@ -807,6 +807,8 @@ def test_main_flash_writes_both_nodes_and_reports_what_runs_on_them(
     assert "sender" in out
     assert "receiver" in out
     assert "[measured]" in out
+    assert f"[1/2] sender on {PORTS[0]}: writing the esp32 image." in out
+    assert f"[2/2] receiver on {PORTS[1]}: writing the esp32 image." in out
 
 
 def test_main_flash_stops_when_a_node_reports_another_image(

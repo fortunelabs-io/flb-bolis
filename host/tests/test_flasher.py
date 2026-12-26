@@ -417,6 +417,59 @@ def test_flash_pair_writes_both_nodes(tmp_path: Path) -> None:
     assert backend.calls.count("write_flash") == NODES_PER_RUN
 
 
+def test_flash_pair_names_the_node_in_every_line_of_progress(tmp_path: Path) -> None:
+    """Each line states the position, the role, and the port of one node."""
+    lines: list[str] = []
+    flash_pair(
+        PORTS[0],
+        PORTS[1],
+        lambda _port: _hello_line(),
+        directory=_release(tmp_path),
+        backend=StubBackend(),
+        show_progress=lines.append,
+    )
+    steps = [
+        "detecting the chip.",
+        "writing the esp32 image.",
+        "starting the image and reading the hello reply.",
+        "the node runs the image.",
+    ]
+    sender = [f"[1/2] sender on {PORTS[0]}: {step}" for step in steps]
+    receiver = [f"[2/2] receiver on {PORTS[1]}: {step}" for step in steps]
+    assert lines == sender + receiver
+
+
+def test_the_line_of_a_write_appears_before_the_write(tmp_path: Path) -> None:
+    """The write takes the longest, so its line reaches the screen before it starts."""
+    backend = StubBackend()
+    calls_at_line: dict[str, list[str]] = {}
+    flash_node(
+        PORTS[0],
+        lambda _port: _hello_line(),
+        directory=_release(tmp_path),
+        backend=backend,
+        show_progress=lambda line: calls_at_line.update({line: list(backend.calls)}),
+    )
+    assert calls_at_line["detecting the chip."] == []
+    assert "write_flash" not in calls_at_line["writing the esp32 image."]
+
+
+def test_progress_claims_no_running_image_when_the_confirmation_fails(
+    tmp_path: Path,
+) -> None:
+    """A node that reports another image never reaches the last line."""
+    lines: list[str] = []
+    with pytest.raises(BolisFlashError, match="did not take effect"):
+        flash_node(
+            PORTS[0],
+            lambda _port: _hello_line(elf_sha256=OTHER_ELF_SHA256),
+            directory=_release(tmp_path),
+            backend=StubBackend(),
+            show_progress=lines.append,
+        )
+    assert "the node runs the image." not in lines
+
+
 def test_flash_pair_refuses_two_nodes_on_different_images(tmp_path: Path) -> None:
     """A pair whose replies differ in firmware raises before a run starts.
 

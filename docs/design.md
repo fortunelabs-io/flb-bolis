@@ -418,6 +418,8 @@ The channels, in order, are the GitHub repository, PyPI, the ESP Component Regis
 
 `bolis flash` detects the chip of each node through the esptool Python API, reads the manifest, and resolves the entry of the detected chip. It stops before it writes when the manifest names no entry for that chip. It computes the SHA-256 of the image file and refuses to write when the value differs from the entry. After the write, the host reads the `hello` reply and refuses the node when its `elf_sha256` differs from the entry. The run record states the ELF SHA-256 that the node reported, as a `[measured]` value ([`2026-11-10-firmware-image-carriage.md`](./adr/2026-11-10-firmware-image-carriage.md)).
 
+The command prints one line before each step that takes time, and one line after each confirmation. Each line names the position, the role, and the port of the node, so the progress of esptool below it belongs to a known board.
+
 Authenticity rests on the wheel that PyPI serves, because the manifest travels beside the images. The manifest detects corruption, and it does not detect substitution ([`2026-11-10-firmware-image-carriage.md`](./adr/2026-11-10-firmware-image-carriage.md)).
 
 A source build reports the firmware path `source` and matches no manifest entry, so `bolis flash` serves the prebuilt path alone ([`2026-11-10-firmware-image-carriage.md`](./adr/2026-11-10-firmware-image-carriage.md)).

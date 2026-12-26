@@ -611,6 +611,12 @@ def format_node(role: str, port: str, hello: Hello) -> str:
     )
 
 
+def _print_progress(line: str) -> None:
+    # esptool writes its own output between two of these lines, so each line
+    # leaves the buffer at once and the order on the screen stays correct.
+    print(line, flush=True)
+
+
 def _run_flash(parsed: argparse.Namespace) -> int:
     args = _parse_flash_args(parsed)
     # The flasher imports esptool, which costs more to import than the rest of
@@ -620,7 +626,10 @@ def _run_flash(parsed: argparse.Namespace) -> int:
     from bolis.flasher import flash_pair  # noqa: PLC0415
 
     sender, receiver = flash_pair(
-        args.sender_port, args.receiver_port, transport.read_hello_line
+        args.sender_port,
+        args.receiver_port,
+        transport.read_hello_line,
+        show_progress=_print_progress,
     )
     print(format_node("sender", args.sender_port, sender))
     print(format_node("receiver", args.receiver_port, receiver))
