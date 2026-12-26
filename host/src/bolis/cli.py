@@ -783,12 +783,16 @@ class SweepEnd:
 
     @property
     def stopped_reason(self) -> str | None:
-        """Returns why the sweep stopped, as the run record states it."""
+        """Returns why the sweep stopped, as the run record states it.
+
+        The text counts the cell from 1, as the terminal does.
+        """
         if self.stopped_cell_id is None:
             return None
+        cell = f"cell {self.stopped_cell_id + 1}"
         if self.error is None:
-            return f"the user interrupted the run in cell {self.stopped_cell_id}."
-        return f"cell {self.stopped_cell_id} stopped the run: {self.error}"
+            return f"the user interrupted the run in {cell}."
+        return f"{cell} stopped the run: {self.error}"
 
 
 @contextlib.contextmanager

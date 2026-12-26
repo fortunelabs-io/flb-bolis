@@ -1032,10 +1032,12 @@ def _histograms(cells: Sequence[Mapping[str, Any]], record_name: str) -> str:
             f"{_text(record_name)}"
             f"#{_text(f'/cells/{index}/sender/send_to_callback_us_histogram/value')}"
         )
+        # A cell ID counts from 0, and every text for a reader counts from 1.
+        number = cell["cell_id"] + 1
         sections.append(
-            f"<h3>Cell {_text(cell['cell_id'])}"
+            f"<h3>Cell {_text(number)}"
             f'<a class="lbl" href="{href}">[{_text(entry.get("label", ""))}]</a></h3>'
-            + _histogram(counts, f"Send-to-callback time of cell {cell['cell_id']}")
+            + _histogram(counts, f"Send-to-callback time of cell {number}")
         )
     if not sections:
         return ""

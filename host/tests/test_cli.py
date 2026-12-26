@@ -743,7 +743,7 @@ def test_a_pass_that_falls_silent_twice_stops_the_run(
         next(iter(sorted(tmp_path.glob("*.json")))).read_text(encoding="utf-8")
     )
     assert document["run"]["status"] == "stopped"
-    assert "cell 2 stopped the run" in document["run"]["stopped_reason"]
+    assert "cell 3 stopped the run" in document["run"]["stopped_reason"]
     assert "700 frames" in document["run"]["stopped_reason"]
     assert [(entry["cell_id"], entry["valid"]) for entry in document["cells"]] == [
         (0, True),
@@ -831,7 +831,7 @@ def test_ctrl_c_in_a_sweep_saves_every_finished_cell(
     document = read_only_record(tmp_path)
     assert document["run"]["status"] == "stopped"
     assert document["run"]["stopped_reason"] == (
-        "the user interrupted the run in cell 40."
+        "the user interrupted the run in cell 41."
     )
     assert [entry["cell_id"] for entry in document["cells"]] == list(range(40))
     # Both files stand before the host waits for the sender.
@@ -839,6 +839,8 @@ def test_ctrl_c_in_a_sweep_saves_every_finished_cell(
 
     captured = capsys.readouterr()
     (report,) = tmp_path.glob("*.html")
+    # The report and the terminal name the cell with one number.
+    assert "interrupted the run in cell 41." in report.read_text(encoding="utf-8")
     assert captured.out == (
         "Stopped by the user in cell 41. 40 of 108 cells are saved.\n"
         f"Report  {report}\n"
