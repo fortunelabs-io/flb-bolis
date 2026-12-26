@@ -21,6 +21,11 @@ the record of every attempt that ended, and the attempts of the cell in which
 the run stopped are part of it
 (record docs/adr/2026-11-12-run-record-format.md).
 
+The host checks the stats reply of each node before the pass enters the
+record. A reply that lacks a counter, or whose RSSI does not agree with its
+count of received packets, stops the run without a rerun
+(record docs/adr/2026-12-26-the-rssi-of-a-pass-without-packets.md).
+
 An observer follows the run, such as the display of `bolis.console`. It sends
 nothing to a node, so a run with an observer and a run without one send the
 same commands. A failure inside the observer turns the observer off, and the
@@ -74,6 +79,12 @@ SENDER_COUNTERS: Final = (
     "rejected_lines",
 )
 
+# The other keys of a sender stats reply. SEND_ERRORS holds one object per
+# error code, and each object carries the keys of SEND_ERROR_KEYS.
+CALLBACK_HISTOGRAM: Final = "send_to_callback_us_histogram"
+SEND_ERRORS: Final = "send_errors"
+SEND_ERROR_KEYS: Final = ("err", "count")
+
 # The counters that a receiver states in its stats reply. dropped_packets
 # states the packets that the node itself did not process, which record
 # docs/adr/2026-11-13-the-receiving-loop-of-a-pass.md separates from a frame
@@ -89,7 +100,11 @@ RECEIVER_COUNTERS: Final = (
     "rejected_lines",
 )
 
-# The counters of a receiver that hold a value rather than a count.
+# The other counter that a receiver states in every stats reply.
+LOSS_RUN_HISTOGRAM: Final = "loss_run_length_histogram"
+
+# The counters of a receiver that hold a value rather than a count. A receiver
+# states them only for a pass that received a packet.
 RECEIVER_LEVELS: Final = ("rssi_min_dbm", "rssi_mean_dbm", "rssi_max_dbm")
 
 
@@ -348,6 +363,8 @@ class Orchestrator:
 
         Raises:
             BolisPassSilentError: The rerun of the pass fell silent.
+            BolisRunError: The stats reply of a node is faulty, and no rerun
+                starts.
         """
         for attempt in range(CELL_ATTEMPTS):
             # Each attempt starts with no reply, so a rerun never states the
@@ -433,6 +450,9 @@ class Orchestrator:
 
         Returns:
             The entry of this pass.
+
+        Raises:
+            BolisRunError: The stats reply of a node is faulty.
         """
         self._sender.command("cell", _cell_fields(cell_id, condition, name))
 
@@ -444,8 +464,10 @@ class Orchestrator:
         self._sleep(self._settle_s)
 
         query = {"cell_id": cell_id, "pass": name}
-        receiver_stats = self._receiver.command("stats", query)
-        sender_stats = self._sender.command("stats", query)
+        receiver_stats = self._receiver.command("stats", query).fields
+        _check_receiver_stats(receiver_stats)
+        sender_stats = self._sender.command("stats", query).fields
+        _check_sender_stats(sender_stats)
 
         return self._build_entry(
             cell_id,
@@ -453,8 +475,8 @@ class Orchestrator:
             name,
             read_back=read_back,
             done=done.fields,
-            sender=sender_stats.fields,
-            receiver=receiver_stats.fields,
+            sender=sender_stats,
+            receiver=receiver_stats,
         )
 
     def _invalid_entry(
@@ -607,6 +629,62 @@ def _read_back_section(reply: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _require_keys(node: str, holder: Mapping[str, Any], names: Sequence[str]) -> None:
+    """Checks that a stats reply states every key of a list.
+
+    Args:
+        node: The node that sent the reply, sender or receiver.
+        holder: The fields of the reply, or one object inside the reply.
+        names: The keys that the holder states.
+
+    Raises:
+        BolisRunError: A key is absent. The error names the node and the key.
+    """
+    for name in names:
+        if name not in holder:
+            raise BolisRunError(f"the stats reply of the {node} states no {name!r}.")
+
+
+def _check_sender_stats(stats: Mapping[str, Any]) -> None:
+    """Checks the stats reply of a sender before its pass enters the record.
+
+    Args:
+        stats: The fields of the stats reply of the sender.
+
+    Raises:
+        BolisRunError: The reply lacks a counter.
+    """
+    _require_keys("sender", stats, (*SENDER_COUNTERS, CALLBACK_HISTOGRAM, SEND_ERRORS))
+    for entry in stats[SEND_ERRORS]:
+        _require_keys("sender", entry, SEND_ERROR_KEYS)
+
+
+def _check_receiver_stats(stats: Mapping[str, Any]) -> None:
+    """Checks the stats reply of a receiver before its pass enters the record.
+
+    A receiver states its RSSI if it received a packet, and it states none if
+    it received no packet (record
+    docs/adr/2026-12-26-the-rssi-of-a-pass-without-packets.md).
+
+    Args:
+        stats: The fields of the stats reply of the receiver.
+
+    Raises:
+        BolisRunError: The reply lacks a counter, or it states an RSSI for a
+            pass that received no packet.
+    """
+    _require_keys("receiver", stats, (*RECEIVER_COUNTERS, LOSS_RUN_HISTOGRAM))
+    if stats["packets_received"] != 0:
+        _require_keys("receiver", stats, RECEIVER_LEVELS)
+        return
+    for name in RECEIVER_LEVELS:
+        if name in stats:
+            raise BolisRunError(
+                f"the stats reply of the receiver states {name!r} for a pass that "
+                "received 0 packets."
+            )
+
+
 def _sender_section(
     stats: Mapping[str, Any], done: Mapping[str, Any]
 ) -> dict[str, Any]:
@@ -624,12 +702,10 @@ def _sender_section(
     """
     section: dict[str, Any] = {name: measured(stats[name]) for name in SENDER_COUNTERS}
     section["frames_sent"] = measured(done["frames_sent"])
-    section["send_to_callback_us_histogram"] = measured_list(
-        list(stats["send_to_callback_us_histogram"])
-    )
-    section["send_errors"] = [
+    section[CALLBACK_HISTOGRAM] = measured_list(list(stats[CALLBACK_HISTOGRAM]))
+    section[SEND_ERRORS] = [
         {"err": entry["err"], "count": measured(entry["count"])}
-        for entry in stats["send_errors"]
+        for entry in stats[SEND_ERRORS]
     ]
     return section
 
@@ -638,19 +714,20 @@ def _receiver_section(stats: Mapping[str, Any]) -> dict[str, Any]:
     """Labels the counters of a receiver.
 
     Args:
-        stats: The fields of the stats reply of the receiver.
+        stats: The fields of the stats reply of the receiver, which
+            `_check_receiver_stats` accepted.
 
     Returns:
-        The receiver section of a cell entry.
+        The receiver section of a cell entry. It holds no RSSI for a pass that
+        received no packet.
     """
     section: dict[str, Any] = {
         name: measured(stats[name]) for name in RECEIVER_COUNTERS
     }
-    for name in RECEIVER_LEVELS:
-        section[name] = measured(stats[name])
-    section["loss_run_length_histogram"] = measured_list(
-        list(stats["loss_run_length_histogram"])
+    section.update(
+        {name: measured(stats[name]) for name in RECEIVER_LEVELS if name in stats}
     )
+    section[LOSS_RUN_HISTOGRAM] = measured_list(list(stats[LOSS_RUN_HISTOGRAM]))
     return section
 
 

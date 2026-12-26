@@ -20,10 +20,12 @@ from examples import (
     histogram,
     measured,
     receiver_counters,
+    receiver_counters_without_packets,
     record,
     sender_counters,
 )
 
+from bolis.record import loss_quantity, validate_record
 from bolis.report import (
     _CHART_BOTTOM,
     _CHART_HEIGHT,
@@ -655,6 +657,27 @@ def test_the_report_names_the_variables_that_moved_loss() -> None:
     # word of cause reaches it (specification section 6).
     for cause in ("because", "due to", "caused", "explains", "reason"):
         assert cause not in paragraph.lower()
+
+
+def test_the_report_states_the_whole_loss_of_a_condition_without_packets() -> None:
+    """A condition at which no packet arrived names its variable."""
+    whole_loss = loss_quantity(2000, 2000)
+    cells = two_channels(LOW_LOSSES, [whole_loss] * 3)
+    for entry in cells[-3:]:
+        entry["receiver"] = receiver_counters_without_packets()
+        entry["message_loss"] = whole_loss
+    document = document_with(cells)
+    validate_record(document)
+
+    page = render(document, RECORD_NAME)
+    start = page.index("<h2>What moved loss</h2>")
+    paragraph = page[start : page.index("<h2>", start + 1)]
+
+    # The report prints a loss as a ratio, so a loss of 100% reads as 1. Each of
+    # the three visits states it, with the link to the key of the record.
+    _, stated = paragraph.split(f"{SWEPT_CHANNEL_HIGH} states ")
+    assert "Channel: " in paragraph
+    assert stated.count('<span class="n">1<a class="lbl"') == len(cells[-3:])
 
 
 def test_the_report_states_when_no_variable_moved_loss() -> None:

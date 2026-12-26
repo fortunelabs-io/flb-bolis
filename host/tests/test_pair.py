@@ -13,11 +13,17 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from examples import configured, declared, derived, record
+from examples import (
+    configured,
+    declared,
+    derived,
+    receiver_counters_without_packets,
+    record,
+)
 
 from bolis.cli import main
 from bolis.pair import BolisPairError, format_verdict, judge_pair
-from bolis.record import BolisRecordError, read_record
+from bolis.record import BolisRecordError, loss_quantity, read_record
 from bolis.sweep import build_plan
 
 DATA = Path(__file__).parent / "data"
@@ -44,6 +50,10 @@ EXIT_NOT_PASSED = 3
 
 # The synthetic pair loses packets on this channel.
 LOSSY_CHANNEL = 11
+
+# A power set value away from the baseline, for a condition at which no packet
+# arrives.
+DEAD_POWER_SET_VALUE = 8
 
 Edit = Callable[[dict[str, Any]], None]
 
@@ -106,6 +116,16 @@ def run_record(
 def passing_pair() -> tuple[dict[str, Any], dict[str, Any]]:
     """Builds the two records of a pair that meets all three conditions."""
     return run_record(7, 8, "2026-12-28"), run_record(8, 7, "2026-12-29")
+
+
+def lose_every_packet(document: dict[str, Any]) -> None:
+    """Empties every visit of the condition at DEAD_POWER_SET_VALUE."""
+    for entry in document["cells"]:
+        if entry["condition"]["power_set_value"]["value"] == DEAD_POWER_SET_VALUE:
+            sent = entry["sender"]["packets_sent"]["value"]
+            entry["receiver"] = receiver_counters_without_packets()
+            entry["first_attempt_loss"] = loss_quantity(sent, sent)
+            entry["message_loss"] = loss_quantity(sent, sent)
 
 
 def drop_condition(document: dict[str, Any], variable: str, value: int) -> None:
@@ -391,6 +411,27 @@ def test_the_command_exits_with_zero_for_a_passing_pair(
     printed = capsys.readouterr().out
     assert "run 7 and run 8 passes." in printed
     assert "  Run 7: Channel." in printed
+
+
+def test_the_command_names_the_variable_of_a_condition_without_packets(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Both lists name the variable of a condition that lost every packet."""
+    paths = []
+    for document in passing_pair():
+        lose_every_packet(document)
+        path = tmp_path / f"bolis-{document['run']['run_id']}.json"
+        path.write_text(json.dumps(document), encoding="utf-8")
+        paths.append(path)
+
+    # The read checks each record against the schema.
+    verdict = judge_pair(*(read_record(path) for path in paths))
+
+    assert verdict.passed
+    assert verdict.first.moved == verdict.second.moved
+    assert set(verdict.first.moved) == {"channel", "power_set_value"}
+    assert main(["pair", *map(str, paths)]) == 0
+    assert "run 7 and run 8 passes." in capsys.readouterr().out
 
 
 def test_the_command_refuses_a_record_paired_with_itself(

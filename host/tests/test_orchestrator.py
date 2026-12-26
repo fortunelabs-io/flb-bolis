@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import pytest
-from examples import EXPECTED_BINS
+from examples import EXPECTED_BINS, RSSI_KEYS
 
 from bolis import BolisError
 from bolis.orchestrator import (
@@ -181,6 +181,20 @@ def receiver_stats(**overrides: object) -> dict[str, Any]:
     }
     fields.update(overrides)
     return fields
+
+
+def receiver_stats_without_packets(**overrides: object) -> dict[str, Any]:
+    """Builds the stats reply of a receiver that received no packet."""
+    fields = receiver_stats(packets_received=0, messages_complete=0)
+    for key in RSSI_KEYS:
+        del fields[key]
+    fields.update(overrides)
+    return fields
+
+
+def without(fields: dict[str, Any], key: str) -> dict[str, Any]:
+    """Drops one key from the fields of a reply."""
+    return {name: value for name, value in fields.items() if name != key}
 
 
 def read_back() -> dict[str, Any]:
@@ -596,9 +610,7 @@ def test_a_pass_that_sent_nothing_states_no_loss() -> None:
             "stats": sender_stats(packets_sent=0, messages_sent=0, callback_failed=0),
             "go": {"cell_id": 0, "done": True, "frames_sent": 0},
         },
-        receiver_extra={
-            "stats": receiver_stats(packets_received=0, messages_complete=0)
-        },
+        receiver_extra={"stats": receiver_stats_without_packets()},
     )
 
     entry = orchestrator(sender, receiver).run_cell(0, CONDITION, BROADCAST)[0]
@@ -606,6 +618,112 @@ def test_a_pass_that_sent_nothing_states_no_loss() -> None:
     assert entry["valid"] is True
     assert "first_attempt_loss" not in entry
     assert "message_loss" not in entry
+
+
+def test_a_broadcast_pass_that_received_no_packet_states_the_whole_loss() -> None:
+    """The pass stays valid, and its section holds no value that nobody read."""
+    sender, receiver = pair(receiver_extra={"stats": receiver_stats_without_packets()})
+
+    (entry,) = orchestrator(sender, receiver).run_cell(0, CONDITION, BROADCAST)
+
+    assert entry["valid"] is True
+    assert entry["receiver"]["packets_received"] == {"value": 0, "label": "measured"}
+    assert not set(RSSI_KEYS) & set(entry["receiver"])
+    assert entry["first_attempt_loss"]["ratio"] == {"value": 1.0, "label": "derived"}
+    assert entry["message_loss"]["ratio"] == {"value": 1.0, "label": "derived"}
+
+
+def test_a_unicast_pass_that_received_no_packet_reads_the_send_callback() -> None:
+    """The post-retry loss of the pass comes from the sender alone."""
+    sender, receiver = pair(
+        sender_extra={
+            "stats": sender_stats(callback_ok=0, callback_failed=PACKETS_SENT)
+        },
+        receiver_extra={"stats": [receiver_stats(), receiver_stats_without_packets()]},
+    )
+
+    entries = orchestrator(sender, receiver).run_cell(0, CONDITION, UNICAST)
+
+    assert [(entry["pass"], entry["valid"]) for entry in entries] == [
+        (BROADCAST, True),
+        (UNICAST, True),
+    ]
+    assert set(RSSI_KEYS) <= set(entries[0]["receiver"])
+    assert not set(RSSI_KEYS) & set(entries[1]["receiver"])
+    assert "first_attempt_loss" not in entries[1]
+    assert entries[1]["post_retry_loss"]["ratio"]["value"] == 1.0
+    assert entries[1]["message_loss"]["ratio"]["value"] == 1.0
+
+
+# Every key that a healthy stats reply of each node states, so a counter that a
+# later change adds to a reply enters these cases as well.
+FAULTY_REPLIES = [
+    *(
+        pytest.param("receiver", without(receiver_stats(), key), key, id=f"no {key}")
+        for key in receiver_stats()
+    ),
+    *(
+        pytest.param(
+            "receiver",
+            receiver_stats_without_packets(**{key: -60.0}),
+            key,
+            id=f"0 packets and {key}",
+        )
+        for key in RSSI_KEYS
+    ),
+    *(
+        pytest.param("sender", without(sender_stats(), key), key, id=f"no {key}")
+        for key in sender_stats()
+    ),
+    pytest.param(
+        "sender",
+        sender_stats(send_errors=[{"err": "ESP_ERR_ESPNOW_NO_MEM"}]),
+        "count",
+        id="a send error without count",
+    ),
+    pytest.param(
+        "sender",
+        sender_stats(send_errors=[{"count": 3}]),
+        "err",
+        id="a send error without err",
+    ),
+]
+
+
+@pytest.mark.parametrize(("node", "stats", "key"), FAULTY_REPLIES)
+def test_a_faulty_stats_reply_stops_the_run_without_a_rerun(
+    node: str, stats: dict[str, Any], key: str
+) -> None:
+    """The error names the node and the key, and the pass enters no record."""
+    sender, receiver = pair(**{f"{node}_extra": {"stats": stats}})
+    runner = orchestrator(sender, receiver)
+    runner.assign_roles(RUN_ID)
+
+    with pytest.raises(BolisCellStoppedError) as caught:
+        runner.run_cell(0, CONDITION, BROADCAST)
+
+    assert f"the stats reply of the {node} states " in str(caught.value)
+    assert f"'{key}'" in str(caught.value)
+    assert caught.value.entries == []
+    # One role, one cell, and one go: nothing ran again.
+    assert [name for name, _ in receiver.sent] == ["role", "cell", "stats"]
+    assert [name for name, _ in sender.sent][:3] == ["role", "cell", "go"]
+    assert [name for name, _ in sender.sent].count("go") == 1
+
+
+def test_a_faulty_stats_reply_keeps_the_pass_before_it() -> None:
+    """The broadcast pass of the cell ended, so its entry stays."""
+    sender, receiver = pair(
+        receiver_extra={
+            "stats": [receiver_stats(), without(receiver_stats(), "rssi_mean_dbm")]
+        }
+    )
+
+    with pytest.raises(BolisCellStoppedError) as caught:
+        orchestrator(sender, receiver).run_cell(0, CONDITION, UNICAST)
+
+    entries = caught.value.entries
+    assert [(entry["pass"], entry["valid"]) for entry in entries] == [(BROADCAST, True)]
 
 
 @pytest.mark.parametrize(

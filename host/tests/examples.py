@@ -10,6 +10,10 @@ from typing import Any
 # docs/adr/2026-11-11-control-line-command-fields.md).
 EXPECTED_BINS = 16
 
+# The three keys that a receiver states only for a pass that received a packet
+# (record docs/adr/2026-12-26-the-rssi-of-a-pass-without-packets.md).
+RSSI_KEYS = ("rssi_min_dbm", "rssi_mean_dbm", "rssi_max_dbm")
+
 # The run ID of the example record.
 EXAMPLE_RUN_ID = 2749382104
 
@@ -86,6 +90,16 @@ def receiver_counters() -> dict[str, Any]:
         "rssi_max_dbm": measured(-58.0),
         "rejected_lines": measured(0),
     }
+
+
+def receiver_counters_without_packets() -> dict[str, Any]:
+    """Builds the counters of a receiver that received no packet in a pass."""
+    counters = receiver_counters()
+    counters["packets_received"] = measured(0)
+    counters["messages_complete"] = measured(0)
+    for key in RSSI_KEYS:
+        del counters[key]
+    return counters
 
 
 def record() -> dict[str, Any]:
