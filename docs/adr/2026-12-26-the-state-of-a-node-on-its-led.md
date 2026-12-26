@@ -1,7 +1,7 @@
 # The state of a node on its LED
 
 Date: 2026-12-26
-Status: Proposed
+Status: Accepted
 
 ## Context
 

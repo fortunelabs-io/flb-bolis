@@ -77,4 +77,4 @@ A later record can amend an accepted record by adding to it, which leaves the am
 | 2026-12-24 | [The repeat of a swept cell and the drift band](./2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md) | Accepted |
 | 2026-12-24 | [The radio environment of a run](./2026-12-24-the-radio-environment-of-a-run.md) | Accepted |
 | 2026-12-24 | [The fill and the length of a received packet](./2026-12-24-the-fill-and-the-length-of-a-received-packet.md) | Accepted |
-| 2026-12-26 | [The state of a node on its LED](./2026-12-26-the-state-of-a-node-on-its-led.md) | Proposed |
+| 2026-12-26 | [The state of a node on its LED](./2026-12-26-the-state-of-a-node-on-its-led.md) | Accepted |
