@@ -44,7 +44,7 @@ A node writes a line of at most 512 bytes. A command that the node cannot carry 
 
 ## The LED
 
-A build with an LED shows the state of the node on it (`docs/adr/2026-12-26-the-state-of-a-node-on-its-led.md`). The blink pattern carries the meaning. An addressable LED repeats it in color.
+The component configures no LED by default. The bench example configures one on the ESP32-S3, on GPIO48. A build with an LED shows the state of the node on it (`docs/adr/2026-12-26-the-state-of-a-node-on-its-led.md`). The blink pattern carries the meaning. An addressable LED repeats it in color.
 
 | State | Pattern | Color |
 |---|---|---|

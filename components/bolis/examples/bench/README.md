@@ -21,7 +21,9 @@ The ESP32 is the first supported chip. The build needs ESP-IDF v5.5 or later.
 
 ## Show the state on an LED
 
-The example configures no LED. To select the LED of a board, open the `Bolis` menu and set its type and its GPIO number. The README of the component holds the legend of the blink patterns.
+On the ESP32-S3, the example shows the state of the node on an addressable LED on GPIO48 (`sdkconfig.defaults.esp32s3`). On every other chip, it configures no LED. The README of the component holds the legend of the blink patterns.
+
+The LED of an ESP32-S3 board can sit on another pin, such as GPIO38 on ESP32-S3-DevKitC v1.1. The LED of such a board stays dark, and the node still drives GPIO48. To select another LED or none, open the `Bolis` menu and set the type and the GPIO number.
 
 ```bash
 idf.py -C components/bolis/examples/bench menuconfig

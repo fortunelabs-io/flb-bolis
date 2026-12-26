@@ -1,0 +1,6 @@
+# ESP-IDF adds this file to sdkconfig.defaults for the ESP32-S3 alone. A bench trial
+# showed the addressable LED on GPIO48, and the comparison of the loss and the
+# send-to-callback time passed (decision record
+# 2026-12-26-the-state-of-a-node-on-its-led.md).
+CONFIG_BOL_LED_ADDRESSABLE=y
+CONFIG_BOL_LED_GPIO=48

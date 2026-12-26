@@ -245,7 +245,7 @@ A node shows its state on an LED, and a build without an LED drives no pin ([`20
 
 **The drivers.** A plain LED uses `esp_driver_gpio`, and an addressable LED uses `esp_driver_rmt`. One file names the driver of the configured type, so the linker takes that driver alone. A build without an LED therefore holds no RMT driver, because ESP-IDF stops an application that links it beside the legacy RMT driver.
 
-**The prebuilt images.** An image configures an LED only after a bench trial of its chip, and after a comparison of the loss and the send-to-callback time with the LED and without it. The comparison on the ESP32-S3 found no large effect ([`2026-12-26-the-comparison-of-the-led.md`](../evidence/2026-12-26-the-comparison-of-the-led.md)). No image configures an LED yet.
+**The prebuilt images.** An image configures an LED only after a bench trial of its chip, and after a comparison of the loss and the send-to-callback time with the LED and without it. The comparison on the ESP32-S3 found no large effect ([`2026-12-26-the-comparison-of-the-led.md`](../evidence/2026-12-26-the-comparison-of-the-led.md)). The bench example therefore configures the addressable LED on GPIO48 for the ESP32-S3, in `sdkconfig.defaults.esp32s3`, and a source build of the example takes the same default. An image of another chip configures no LED.
 
 ## 6. The sweep
 
