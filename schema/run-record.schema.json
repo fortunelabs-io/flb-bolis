@@ -466,9 +466,6 @@
         "corrupt_packets",
         "dropped_packets",
         "loss_run_length_histogram",
-        "rssi_min_dbm",
-        "rssi_mean_dbm",
-        "rssi_max_dbm",
         "rejected_lines"
       ],
       "properties": {
@@ -484,6 +481,28 @@
         "rssi_mean_dbm": { "$ref": "#/$defs/measured_number" },
         "rssi_max_dbm": { "$ref": "#/$defs/measured_number" },
         "rejected_lines": { "$ref": "#/$defs/measured_count" }
+      },
+      "$comment": "A pass that received a packet states the three RSSI keys. A pass that received none states none of them, because no node read a value.",
+      "if": {
+        "properties": {
+          "packets_received": {
+            "required": ["value"],
+            "properties": { "value": { "minimum": 1 } }
+          }
+        },
+        "required": ["packets_received"]
+      },
+      "then": {
+        "required": ["rssi_min_dbm", "rssi_mean_dbm", "rssi_max_dbm"]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            { "required": ["rssi_min_dbm"] },
+            { "required": ["rssi_mean_dbm"] },
+            { "required": ["rssi_max_dbm"] }
+          ]
+        }
       }
     }
   }

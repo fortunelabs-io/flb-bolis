@@ -13,9 +13,11 @@ from typing import Any
 import jsonschema
 import pytest
 from examples import (
+    RSSI_KEYS,
     configured,
     loss,
     measured,
+    receiver_counters_without_packets,
     record,
 )
 
@@ -292,6 +294,43 @@ def test_a_pass_that_sent_nothing_states_no_loss(
     del cell["first_attempt_loss"]
     del cell["message_loss"]
     validator.validate(document)
+
+
+def test_a_pass_that_received_no_packet_states_no_rssi(
+    validator: jsonschema.protocols.Validator,
+) -> None:
+    """A receiver that got no packet read no RSSI, and the pass stays valid."""
+    document = record()
+    document["cells"][0]["receiver"] = receiver_counters_without_packets()
+    validator.validate(document)
+
+
+@pytest.mark.parametrize("key", RSSI_KEYS)
+def test_a_pass_that_received_no_packet_refuses_an_rssi(
+    validator: jsonschema.protocols.Validator, key: str
+) -> None:
+    """One RSSI key beside 0 received packets states a value that nobody read."""
+    document = record()
+    section = receiver_counters_without_packets()
+    section[key] = measured(-60.0)
+    document["cells"][0]["receiver"] = section
+    with pytest.raises(jsonschema.ValidationError):
+        validator.validate(document)
+
+
+@pytest.mark.parametrize("key", RSSI_KEYS)
+def test_a_pass_that_received_one_packet_states_its_rssi(
+    validator: jsonschema.protocols.Validator, key: str
+) -> None:
+    """One received packet is enough for all three keys."""
+    document = record()
+    section = document["cells"][0]["receiver"]
+    section["packets_received"] = measured(1)
+    validator.validate(document)
+
+    del section[key]
+    with pytest.raises(jsonschema.ValidationError, match=key):
+        validator.validate(document)
 
 
 def test_an_invalidated_attempt_states_no_loss(

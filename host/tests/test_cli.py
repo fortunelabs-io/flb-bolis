@@ -5,12 +5,12 @@ import itertools
 import json
 import re
 import signal
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
-from examples import EXPECTED_BINS
+from examples import EXPECTED_BINS, RSSI_KEYS
 
 import bolis.cli
 import bolis.console
@@ -405,6 +405,15 @@ def receiver_counters() -> dict[str, object]:
     }
 
 
+def receiver_counters_without_packets() -> dict[str, object]:
+    """Builds the counters that a receiver states when no packet arrived."""
+    counters = receiver_counters()
+    counters.update(packets_received=0, messages_complete=0, messages_incomplete=0)
+    for key in RSSI_KEYS:
+        del counters[key]
+    return counters
+
+
 class _FakeLine:
     """A transport that answers every command of a run from a script."""
 
@@ -420,6 +429,7 @@ class _FakeLine:
         self.goes_seen = 0
         self.is_pass_open = False
         self.on_wait: Callable[[], None] = lambda: None
+        self.stats_by_cell: Mapping[object, dict[str, object]] = {}
         self.sent: list[tuple[str, dict[str, object]]] = []
 
     def command(self, name: str, fields: dict[str, object] | None = None) -> object:
@@ -448,7 +458,7 @@ class _FakeLine:
             counters = (
                 sender_counters() if self.role == "sender" else receiver_counters()
             )
-            return _FakeReply(counters)
+            return _FakeReply(self.stats_by_cell.get(given["cell_id"], counters))
         raise AssertionError(f"the run sent an unexpected command: {name}")
 
     def run_pass(self, fields: dict[str, object], on_progress: object = None) -> object:
@@ -485,6 +495,7 @@ def attach_fake_nodes(  # noqa: PLR0913
     go_error: BaseException | None = None,
     receiver_error: BolisError | None = None,
     on_wait: Callable[[], None] = lambda: None,
+    stats: Mapping[str, Mapping[object, dict[str, object]]] | None = None,
 ) -> dict[str, _FakeLine]:
     """Gives the run two nodes that answer from a script and hold no device.
 
@@ -501,6 +512,8 @@ def attach_fake_nodes(  # noqa: PLR0913
         go_error: What that go command raises in place of a Ctrl-C.
         receiver_error: What the hello command of the receiver raises.
         on_wait: What happens while the host waits for the end of a pass.
+        stats: The stats reply of a node in a cell, by role and by cell. A cell
+            counts from 0. Every other cell draws a healthy reply.
 
     Returns:
         The two transports, by role.
@@ -522,6 +535,7 @@ def attach_fake_nodes(  # noqa: PLR0913
             line.on_wait = on_wait
         else:
             line.hello_error = receiver_error
+        line.stats_by_cell = (stats or {}).get(line.role, {})
         lines[line.role] = line
         return line
 
@@ -751,6 +765,92 @@ def test_a_pass_that_falls_silent_twice_stops_the_run(
         (2, False),
         (2, False),
     ]
+
+
+@pytest.mark.parametrize("mode", ["broadcast", "unicast"])
+def test_a_cell_that_received_no_packet_does_not_stop_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    mode: str,
+) -> None:
+    """The sweep reaches the end of its plan, and the record holds the cell."""
+    empty_cell = 4
+    attach_fake_nodes(
+        monkeypatch,
+        stats={"receiver": {empty_cell: receiver_counters_without_packets()}},
+    )
+
+    assert main(["run", *PORTS, "--out", str(tmp_path), "--mode", mode]) == 0
+
+    captured = capsys.readouterr()
+    assert "108 of 108 cells are valid." in captured.out
+    assert "Cell 5: the receiver got 0 of 2000 packets." in captured.err
+
+    # The read checks the record against the schema.
+    document = read_only_record(tmp_path)
+    assert document["run"]["status"] == "complete"
+    assert {entry["cell_id"] for entry in document["cells"]} == set(
+        range(EXPECTED_DEFAULT_PLAN_CELL_COUNT)
+    )
+    empty = [entry for entry in document["cells"] if entry["cell_id"] == empty_cell]
+    assert [entry["pass"] for entry in empty] == (
+        ["broadcast"] if mode == "broadcast" else ["broadcast", "unicast"]
+    )
+    for entry in empty:
+        assert entry["valid"] is True
+        assert entry["receiver"]["packets_received"]["value"] == 0
+        assert not set(RSSI_KEYS) & set(entry["receiver"])
+    assert empty[0]["first_attempt_loss"]["ratio"]["value"] == 1.0
+
+
+# One faulty reply per case: the node, its counters, and what the error states.
+FAULTY_STATS = [
+    (
+        "receiver",
+        {**receiver_counters_without_packets(), "packets_received": 1990},
+        "states no 'rssi_min_dbm'.",
+    ),
+    (
+        "receiver",
+        {**receiver_counters(), "packets_received": 0},
+        "states 'rssi_min_dbm' for a pass that received 0 packets.",
+    ),
+    ("receiver", {"packets_received": 1990}, "states no 'duplicates'."),
+    ("sender", {"packets_sent": 2000}, "states no 'messages_sent'."),
+]
+
+
+@pytest.mark.parametrize("faulty", FAULTY_STATS, ids=lambda faulty: faulty[2])
+def test_a_faulty_stats_reply_keeps_the_finished_cells(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    faulty: tuple[str, dict[str, object], str],
+) -> None:
+    """The run stops in the cell of the reply, and the record holds the rest."""
+    node, counters, fault = faulty
+    lines = attach_fake_nodes(monkeypatch, stats={node: {2: counters}})
+
+    assert main(["run", *PORTS, "--out", str(tmp_path), "--quiet"]) == 1
+
+    document = read_only_record(tmp_path)
+    reason = f"the stats reply of the {node} {fault}"
+    assert document["run"]["status"] == "stopped"
+    assert document["run"]["stopped_reason"] == f"cell 3 stopped the run: {reason}"
+    assert [(entry["cell_id"], entry["valid"]) for entry in document["cells"]] == [
+        (0, True),
+        (1, True),
+    ]
+    # Each cell sent one go, so the host ran no pass again.
+    started = [
+        fields["cell_id"] for name, fields in lines["sender"].sent if name == "go"
+    ]
+    assert started == [0, 1, 2]
+
+    captured = capsys.readouterr()
+    assert captured.out.startswith("2 of 108 cells are saved.\n")
+    assert f"bolis: the run stopped in cell 3, because {reason}" in captured.err
 
 
 def test_a_run_notes_an_empty_declared_section(
