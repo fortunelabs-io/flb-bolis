@@ -336,6 +336,8 @@ The keys of the format itself carry no label. `record_version`, the index of an 
 
 **A cell that a run invalidated.** Each entry of `cells` is one attempt. An entry carries `valid`, which holds false when the run invalidated that attempt, and the rerun of that cell is a further entry. A record therefore holds the attempt that failed beside the attempt that replaced it, so a reader filters on `valid` before computing a loss quantity ([`2026-11-12-run-record-format.md`](./adr/2026-11-12-run-record-format.md)).
 
+**The read-back values.** `read_back` holds the channel, the payload size, and the transmit power that the receiver reported in its `cell` reply. Every valid entry states it. An invalid entry states it only if the receiver accepted the `cell` command of that attempt. If the receiver reported no value, the section is absent, and the host never fills it from the condition or from another attempt ([`2026-12-26-the-read-back-of-an-invalid-attempt.md`](./adr/2026-12-26-the-read-back-of-an-invalid-attempt.md)).
+
 **The loss quantities.** A broadcast pass states `first_attempt_loss`. A unicast pass states `post_retry_loss`. Both passes state `message_loss`. Each of the three is an object with `ratio`, `wilson_interval_low`, and `wilson_interval_high`, and each holds a `[derived]` number. The record holds the interval beside the ratio, because an interval that each reader computes again is an interval that two readers can disagree about, and the report reads these values rather than computing them. The level is fixed at 95% and no cell states it ([`2026-11-13-loss-quantities-in-a-cell.md`](./adr/2026-11-13-loss-quantities-in-a-cell.md)).
 
 Each ratio divides counters that the same entry already states, over the cell and the pass of that entry:

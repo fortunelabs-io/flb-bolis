@@ -8,6 +8,7 @@ and each case below removes or changes one part of it and expects a rejection.
 
 import json
 from pathlib import Path
+from typing import Any
 
 import jsonschema
 import pytest
@@ -305,12 +306,9 @@ def test_an_invalidated_attempt_states_no_loss(
         validator.validate(document)
 
 
-def test_an_invalidated_attempt_needs_no_counters(
-    validator: jsonschema.protocols.Validator,
-) -> None:
-    """A pass that a reset ended answered no stats command."""
-    document = record()
-    document["cells"][0] = {
+def invalid_attempt() -> dict[str, Any]:
+    """Builds the entry of an attempt whose receiver answered the cell command."""
+    return {
         "cell_id": 0,
         "pass": "broadcast",
         "valid": False,
@@ -327,7 +325,50 @@ def test_an_invalidated_attempt_needs_no_counters(
             "power_set_value_read_back": measured(44),
         },
     }
+
+
+def test_an_invalidated_attempt_needs_no_counters(
+    validator: jsonschema.protocols.Validator,
+) -> None:
+    """A pass that a reset ended answered no stats command."""
+    document = record()
+    document["cells"][0] = invalid_attempt()
     validator.validate(document)
+
+
+def test_an_invalidated_attempt_needs_no_read_back(
+    validator: jsonschema.protocols.Validator,
+) -> None:
+    """An attempt that drew no cell reply holds no value that a node reported."""
+    document = record()
+    document["cells"][0] = invalid_attempt()
+    del document["cells"][0]["read_back"]
+    validator.validate(document)
+
+
+def test_a_valid_attempt_states_its_read_back(
+    validator: jsonschema.protocols.Validator,
+) -> None:
+    """A pass that ran to its end started with a cell reply."""
+    document = record()
+    del document["cells"][0]["read_back"]
+    with pytest.raises(jsonschema.ValidationError, match="read_back"):
+        validator.validate(document)
+
+
+def test_a_read_back_of_an_invalidated_attempt_is_whole_and_measured(
+    validator: jsonschema.protocols.Validator,
+) -> None:
+    """The section holds one reply, so no key is absent or set by the host."""
+    document = record()
+    document["cells"][0] = invalid_attempt()
+    section = document["cells"][0]["read_back"]
+    del section["channel"]
+    with pytest.raises(jsonschema.ValidationError):
+        validator.validate(document)
+    section["channel"] = configured(1)
+    with pytest.raises(jsonschema.ValidationError):
+        validator.validate(document)
 
 
 def test_a_valid_attempt_states_the_counters_of_both_nodes(

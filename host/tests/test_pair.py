@@ -199,6 +199,7 @@ def test_a_failed_attempt_beside_its_rerun_changes_no_verdict() -> None:
         failed = copy.deepcopy(entry)
         failed["valid"] = False
         del failed["first_attempt_loss"]
+        del failed["read_back"]
         first["cells"].insert(first["cells"].index(entry), failed)
 
     verdict = judge_pair(first, second)

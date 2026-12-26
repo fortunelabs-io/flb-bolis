@@ -18,6 +18,7 @@ from examples import (
     declared,
     derived,
     histogram,
+    measured,
     receiver_counters,
     record,
     sender_counters,
@@ -118,13 +119,13 @@ def cell(  # noqa: PLR0913
             "payload_bytes": configured(payload),
             "frames": configured(2000),
         },
-        "read_back": {
-            "channel": configured(channel),
-            "payload_bytes": configured(payload),
-            "power_set_value_read_back": configured(power),
-        },
     }
     if valid:
+        entry["read_back"] = {
+            "channel": measured(channel),
+            "payload_bytes": measured(payload),
+            "power_set_value_read_back": measured(power),
+        }
         entry["sender"] = sender_counters()
         entry["receiver"] = receiver_counters()
         entry[quantity] = loss or loss_at(0.0065, 0.0038, 0.0111)
@@ -191,9 +192,7 @@ def with_failed_attempts(cells: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Puts one failed attempt of the same cell and pass before each entry."""
     result: list[dict[str, Any]] = []
     for entry in cells:
-        failed = {
-            key: entry[key] for key in ("cell_id", "pass", "condition", "read_back")
-        }
+        failed = {key: entry[key] for key in ("cell_id", "pass", "condition")}
         reason = "the pass wrote nothing for 3.0 s."
         result += [{**failed, "valid": False, "invalid_reason": reason}, entry]
     return result
