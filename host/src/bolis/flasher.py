@@ -180,6 +180,9 @@ class EsptoolBackend:
 # A reader that sends one hello command to a port and returns the reply line.
 HelloReader = Callable[[str], str]
 
+# A writer that shows one line about a step of the flasher.
+ProgressWriter = Callable[[str], None]
+
 # esptool opens a port through pyserial, which reads a name holding this mark
 # as a URL and can reach a serial server over the network.
 _PORT_URL_MARK: Final = "://"
@@ -429,13 +432,20 @@ def confirm_node(reply_line: str, entry: ImageEntry) -> Hello:
     return hello
 
 
-def flash_node(
+def _show_nothing(_line: str) -> None:
+    """Drops a line of progress, for a caller that shows none."""
+
+
+# The six arguments are the port, the reader, the progress writer, and three
+# overrides that a caller rarely sets.
+def flash_node(  # noqa: PLR0913
     port: str,
     read_hello: HelloReader,
     *,
     directory: Path | None = None,
     backend: FlashBackend | None = None,
     baud: int = DEFAULT_BAUD,
+    show_progress: ProgressWriter = _show_nothing,
 ) -> Hello:
     """Writes the image of the detected chip to one node and confirms the result.
 
@@ -451,6 +461,8 @@ def flash_node(
             reads the firmware directory of the installed package.
         backend: The esptool entry points. None drives the esptool Python API.
         baud: The rate, in bits per second.
+        show_progress: A writer that takes one line before each step that
+            takes time, and one line after the confirmation.
 
     Returns:
         The test condition that the node stated after the write.
@@ -465,22 +477,27 @@ def flash_node(
     root = FIRMWARE_DIRECTORY if directory is None else directory
 
     manifest = read_manifest(root)
+    show_progress("detecting the chip.")
     esp = driver.detect_chip(port, baud)
     entry = resolve_entry(manifest, chip_key(driver.chip_name(esp)))
 
     image_path = root / entry.file
     verify_image(image_path, entry)
 
+    show_progress(f"writing the {entry.chip} image.")
     driver.attach_flash(esp)
     driver.write_flash(esp, [(FLASH_ADDRESS, image_path.read_bytes())])
+    show_progress("starting the image and reading the hello reply.")
     driver.reset_chip(esp)
 
-    return confirm_node(read_hello(port), entry)
+    hello = confirm_node(read_hello(port), entry)
+    show_progress("the node runs the image.")
+    return hello
 
 
-# The six arguments are the two ports, the reader, and three overrides that a
-# caller rarely sets. A type that bundled the three would add a name without
-# removing a decision.
+# The seven arguments are the two ports, the reader, the progress writer, and
+# three overrides that a caller rarely sets. A type that bundled the three would
+# add a name without removing a decision.
 def flash_pair(  # noqa: PLR0913
     sender_port: str,
     receiver_port: str,
@@ -489,6 +506,7 @@ def flash_pair(  # noqa: PLR0913
     directory: Path | None = None,
     backend: FlashBackend | None = None,
     baud: int = DEFAULT_BAUD,
+    show_progress: ProgressWriter = _show_nothing,
 ) -> tuple[Hello, Hello]:
     """Writes the image to both nodes and refuses a pair that differs in firmware.
 
@@ -505,6 +523,8 @@ def flash_pair(  # noqa: PLR0913
             reads the firmware directory of the installed package.
         backend: The esptool entry points. None drives the esptool Python API.
         baud: The rate, in bits per second.
+        show_progress: A writer that takes one line per step. Each line names
+            the position, the role, and the port of the node.
 
     Returns:
         The test condition of the sender and of the receiver, in that order.
@@ -514,10 +534,24 @@ def flash_pair(  # noqa: PLR0913
         BolisProtocolError: The two nodes report different firmware.
     """
     sender = flash_node(
-        sender_port, read_hello, directory=directory, backend=backend, baud=baud
+        sender_port,
+        read_hello,
+        directory=directory,
+        backend=backend,
+        baud=baud,
+        show_progress=lambda line: show_progress(
+            f"[1/2] sender on {sender_port}: {line}"
+        ),
     )
     receiver = flash_node(
-        receiver_port, read_hello, directory=directory, backend=backend, baud=baud
+        receiver_port,
+        read_hello,
+        directory=directory,
+        backend=backend,
+        baud=baud,
+        show_progress=lambda line: show_progress(
+            f"[2/2] receiver on {receiver_port}: {line}"
+        ),
     )
     require_same_firmware(sender, receiver)
     return sender, receiver
