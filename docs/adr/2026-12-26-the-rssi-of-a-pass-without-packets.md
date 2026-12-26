@@ -1,7 +1,7 @@
 # The RSSI of a pass that received no packet
 
 Date: 2026-12-26
-Status: Proposed
+Status: Accepted
 
 ## Context
 
