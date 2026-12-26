@@ -38,6 +38,7 @@ from bolis.report import (
     cell_variable,
     drift_band,
     moved_loss,
+    percent,
     render,
     report_path,
     write_report,
@@ -798,3 +799,20 @@ def test_a_message_loss_above_every_packet_loss_stays_on_the_chart() -> None:
     ]
     assert len(squares) == len(HIGH_LOSSES)
     assert min(squares) >= _CHART_TOP
+
+
+@pytest.mark.parametrize(
+    ("ratio", "text"),
+    [
+        (0.0, "0%"),
+        (0.0005, "0.05%"),
+        (0.0010, "0.1%"),
+        (0.0025, "0.25%"),
+        (1 / 1998, "0.05%"),
+        (0.1, "10%"),
+        (1.0, "100%"),
+    ],
+)
+def test_a_ratio_reads_as_a_percentage(ratio: float, text: str) -> None:
+    """A percentage keeps at most two decimals and no trailing zero."""
+    assert percent(ratio) == text
