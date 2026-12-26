@@ -52,6 +52,9 @@ RUN_ID_BITS: Final = 32
 # long states a directory that the host cannot read rather than bad luck.
 RUN_ID_DRAWS: Final = 1000
 
+# What the user can do when the output directory does not take a file.
+OTHER_DIRECTORY: Final = "Name another directory with --out, and run the command again."
+
 # The name of one run record, which states its run ID in decimal digits
 # (thinkbook section 9).
 RECORD_NAME_PATTERN: Final = re.compile(r"^bolis-([0-9]+)\.json$")
@@ -298,9 +301,9 @@ def existing_run_ids(directory: Path) -> set[int]:
         names = [path.name for path in directory.iterdir()]
     except OSError as error:
         raise BolisRecordError(
-            f"the host cannot read the directory {directory}. A run that the "
-            f"host cannot record is a run that wasted a bench. The system "
-            f"reported: {error}"
+            f"the host cannot read the directory {directory}.",
+            action=OTHER_DIRECTORY,
+            detail=f"The system reported: {error}",
         ) from error
 
     found: set[int] = set()
@@ -416,7 +419,8 @@ def prepare_directory(directory: Path) -> None:
     """
     if not directory.is_dir():
         raise BolisRecordError(
-            f"the output directory {directory} is absent or is not a directory."
+            f"the output directory {directory} is absent or is not a directory.",
+            action="Create the directory, or name another one with --out.",
         )
     existing_run_ids(directory)
 
@@ -426,8 +430,9 @@ def prepare_directory(directory: Path) -> None:
         probe.unlink()
     except OSError as error:
         raise BolisRecordError(
-            f"the host cannot write into the directory {directory}. The "
-            f"system reported: {error}"
+            f"the host cannot write into the directory {directory}.",
+            action=OTHER_DIRECTORY,
+            detail=f"The system reported: {error}",
         ) from error
 
 
@@ -475,6 +480,8 @@ def write_record(document: Mapping[str, Any], directory: Path) -> Path:
     except OSError as error:
         temporary.unlink(missing_ok=True)
         raise BolisRecordError(
-            f"the host did not write the record {path}. The system reported: {error}"
+            f"the host did not write the record {path}.",
+            action=OTHER_DIRECTORY,
+            detail=f"The system reported: {error}",
         ) from error
     return path

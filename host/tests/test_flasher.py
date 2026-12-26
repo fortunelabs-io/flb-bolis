@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from esptool.targets import CHIP_DEFS
 
+from bolis import BolisError
 from bolis.flasher import (
     FLASH_ADDRESS,
     MANIFEST_NAME,
@@ -489,6 +490,81 @@ def test_flash_pair_refuses_two_nodes_on_different_images(tmp_path: Path) -> Non
             directory=directory,
             backend=backend,
         )
+
+
+class FailingBackend(StubBackend):
+    """A backend that fails at one step on one port, as esptool does."""
+
+    def __init__(self, step: str, port: str) -> None:
+        """Names the step and the port that fail."""
+        super().__init__()
+        self._fails = (step, port)
+
+    def _fail_at(self, step: str, port: str) -> None:
+        """Raises at the stated step of the stated port."""
+        if (step, port) == self._fails:
+            raise RuntimeError("Failed to connect")
+
+    def detect_chip(self, port: str, baud: int) -> Any:  # noqa: ANN401
+        """Fails or returns the port."""
+        self._fail_at("detect", port)
+        return super().detect_chip(port, baud)
+
+    def write_flash(self, esp: Any, addr_data: list[tuple[int, bytes]]) -> None:  # noqa: ANN401
+        """Fails or records the bytes."""
+        self._fail_at("write", esp)
+        super().write_flash(esp, addr_data)
+
+    def reset_chip(self, esp: Any) -> None:  # noqa: ANN401
+        """Fails or records the call."""
+        self._fail_at("reset", esp)
+        super().reset_chip(esp)
+
+
+@pytest.mark.parametrize(
+    ("step", "outcome"),
+    [
+        ("detect", f"Bolis wrote nothing to the board on {PORTS[1]}."),
+        ("write", "The image on this board is incomplete."),
+        ("reset", f"The image is on the board on {PORTS[1]}, and no reply"),
+    ],
+)
+def test_a_failed_write_states_what_each_board_holds(
+    tmp_path: Path, step: str, outcome: str
+) -> None:
+    """A user learns that the first board is done and what the second one holds."""
+    with pytest.raises(BolisFlashError) as caught:
+        flash_pair(
+            PORTS[0],
+            PORTS[1],
+            lambda _port: _hello_line(),
+            directory=_release(tmp_path),
+            backend=FailingBackend(step, PORTS[1]),
+        )
+
+    error = caught.value
+    assert PORTS[1] in error.message
+    assert error.outcome.startswith(f"The board on {PORTS[0]} runs the image. ")
+    assert outcome in error.outcome
+    assert "the command again" in error.action or "Close every" in error.action
+    assert error.detail == "The system reported: Failed to connect"
+
+
+def test_a_board_that_does_not_answer_after_the_write_states_the_next_step(
+    tmp_path: Path,
+) -> None:
+    """The image is on the board, so the advice is a reset and not a cable."""
+
+    def silent(_port: str) -> str:
+        raise BolisError("the node answered no 'hello'.")
+
+    with pytest.raises(BolisError) as caught:
+        flash_node(
+            PORTS[0], silent, directory=_release(tmp_path), backend=StubBackend()
+        )
+
+    assert "no reply confirms it" in caught.value.outcome
+    assert "reset button" in caught.value.action
 
 
 def test_validate_local_port_accepts_a_device_path() -> None:

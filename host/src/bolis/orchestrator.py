@@ -109,14 +109,23 @@ class BolisCellStoppedError(BolisRunError):
             attempts ran. The list is empty when none ended.
     """
 
-    def __init__(self, reason: str, entries: list[dict[str, Any]]) -> None:
+    def __init__(
+        self,
+        reason: str,
+        entries: list[dict[str, Any]],
+        *,
+        action: str = "",
+        detail: str = "",
+    ) -> None:
         """Builds the error from what stopped the run.
 
         Args:
             reason: What stopped the run.
             entries: One entry per attempt of the cell that ended.
+            action: What the user can do.
+            detail: What the system or a node reported.
         """
-        super().__init__(reason)
+        super().__init__(reason, action=action, detail=detail)
         self.entries = entries
 
 
@@ -312,7 +321,9 @@ class Orchestrator:
                 self._attempt_pass(cell_id, condition, name, entries)
             self._notify(lambda observer: observer.cell_finished(cell_id, entries))
         except BolisError as error:
-            raise BolisCellStoppedError(str(error), entries) from error
+            raise BolisCellStoppedError(
+                error.message, entries, action=error.action, detail=error.detail
+            ) from error
         except KeyboardInterrupt as error:
             raise BolisCellInterruptedError(
                 "the user interrupted the run.", entries

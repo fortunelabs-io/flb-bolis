@@ -16,6 +16,9 @@ then reads the hello reply of each node over the control line transport. That
 reply is the check that proves what runs on a node
 (decision 2026-11-10-firmware-image-carriage.md).
 
+bolis without a command prints what Bolis does and the steps of a first run.
+bolis flash and bolis run without two ports list the USB serial ports.
+
 bolis pair reads the records of the two runs of a verification pair and prints
 the verdict of the pair (decision
 2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md). It opens no port.
@@ -32,9 +35,9 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NoReturn, cast
 
-from bolis import BolisError, __version__
+from bolis import BolisError, __version__, advise
 from bolis.protocol import Hello, parse_hello, require_same_firmware
 from bolis.record import RUN_ID_MAX
 from bolis.sweep import (
@@ -53,6 +56,10 @@ from bolis.sweep import (
     build_grid_plan,
     build_plan,
 )
+
+# The exit status of a command whose arguments are wrong or missing, which
+# argparse uses as well.
+EXIT_USAGE = 2
 
 # The exit status of bolis pair for a pair that does not pass. It differs from
 # the status 1 of an error and from the status 2 of argparse, so a script tells
@@ -106,8 +113,46 @@ CONFIGURED = "[configured]"
 MEASURED = "[measured]"
 
 
+# What the user can do when a node stops working and no error states more.
+CHECK_BOARDS = (
+    "Check the USB cables and the power of both boards, and start the run again."
+)
+
+# Where a user reports an error that Bolis does not expect. The host opens no
+# page (specification section 7).
+ISSUES_URL = "https://github.com/fortunelabs-io/flb-bolis/issues"
+
+
 class BolisValidationError(BolisError):
     """Raised when a value that the user typed fails validation."""
+
+
+class _Parser(argparse.ArgumentParser):
+    """A parser that answers a wrong argument in two lines.
+
+    argparse prints the usage of the command first, which holds every option
+    and moves the error out of sight.
+    """
+
+    def error(self, message: str) -> NoReturn:
+        """Prints what is wrong and where the options stand, and exits.
+
+        Args:
+            message: What argparse found.
+        """
+        self.exit(EXIT_USAGE, f"{self.prog}: {message}\n{help_hint(self.prog)}\n")
+
+
+def help_hint(prog: str) -> str:
+    """Returns the line that names the help of a command.
+
+    Args:
+        prog: The command as the user types it, such as bolis run.
+
+    Returns:
+        The line.
+    """
+    return f'Run "{prog} --help" for every option.'
 
 
 @dataclass(frozen=True)
@@ -326,27 +371,20 @@ def build_parser() -> argparse.ArgumentParser:
     Returns:
         A parser with the flash and run subcommands attached.
     """
-    parser = argparse.ArgumentParser(
-        prog="bolis", description="A bench tool for ESP-NOW."
-    )
+    parser = _Parser(prog="bolis", description="A bench tool for ESP-NOW.")
     parser.add_argument("--version", action="version", version=f"bolis {__version__}")
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    # A command line without a command prints the steps of a first run.
+    subparsers = parser.add_subparsers(dest="command", required=False)
 
     flash_parser = subparsers.add_parser(
         "flash", help="Write the firmware image to both nodes."
     )
-    flash_parser.add_argument("sender_port", help="The serial port of the sender node.")
-    flash_parser.add_argument(
-        "receiver_port", help="The serial port of the receiver node."
-    )
+    _add_ports(flash_parser)
 
     run_parser = subparsers.add_parser(
         "run", help="Sweep the link and write one report."
     )
-    run_parser.add_argument("sender_port", help="The serial port of the sender node.")
-    run_parser.add_argument(
-        "receiver_port", help="The serial port of the receiver node."
-    )
+    _add_ports(run_parser)
     # Each baseline option defaults to None, not to its fallback value. The
     # plan carries the fallback baseline only when all three are absent, and a
     # fallback default would make a typed baseline and an absent baseline
@@ -473,6 +511,48 @@ def build_parser() -> argparse.ArgumentParser:
     pair_parser.add_argument("other_record", help="The run record of the other run.")
 
     return parser
+
+
+def _add_ports(parser: argparse.ArgumentParser) -> None:
+    """Adds the two serial ports of a command.
+
+    A command without its ports answers with the ports of this machine, so
+    argparse does not stop it first. The usage text still shows both ports as
+    necessary, which nargs="?" would not do.
+
+    Args:
+        parser: The parser of the command.
+    """
+    for role in ("sender", "receiver"):
+        port = parser.add_argument(
+            f"{role}_port", help=f"The serial port of the {role} node."
+        )
+        port.required = False
+
+
+def _state_missing_ports(parsed: argparse.Namespace) -> int:
+    """Answers a command that names fewer than two ports.
+
+    Args:
+        parsed: The arguments of the command.
+
+    Returns:
+        The exit status of a command with missing arguments.
+    """
+    from bolis.console import missing_ports_lines  # noqa: PLC0415
+    from bolis.transport import list_usb_ports  # noqa: PLC0415
+
+    typed_port = cast("str | None", parsed.sender_port)
+    _print_lines(missing_ports_lines(parsed.command, typed_port, list_usb_ports()))
+    return EXIT_USAGE
+
+
+def _print_lines(lines: Sequence[str]) -> None:
+    """Writes lines to stderr, without the control characters of a device."""
+    from bolis.console import printable  # noqa: PLC0415
+
+    for line in lines:
+        print(printable(line), file=sys.stderr)
 
 
 def _parse_flash_args(parsed: argparse.Namespace) -> FlashArgs:
@@ -628,6 +708,8 @@ def _print_progress(line: str) -> None:
 
 
 def _run_flash(parsed: argparse.Namespace) -> int:
+    if parsed.receiver_port is None:
+        return _state_missing_ports(parsed)
     args = _parse_flash_args(parsed)
     # The flasher imports esptool, which costs more to import than the rest of
     # this package. The run command needs neither, so the import sits here
@@ -787,6 +869,8 @@ def _sweep(
 
 
 def _run_run(parsed: argparse.Namespace) -> int:
+    if parsed.receiver_port is None:
+        return _state_missing_ports(parsed)
     args = _parse_run_args(parsed)
     plan = build_cell_plan(args, generate_seed())
     if args.print_plan:
@@ -806,6 +890,9 @@ def _run_run(parsed: argparse.Namespace) -> int:
     # (decision 2026-11-12-run-record-format.md).
     prepare_directory(args.out)
     run_id = resolve_run_id(args.out, args.run_id)
+    # The directory holds no record of this run ID before the run, so a record
+    # that stands there after an error belongs to this run.
+    parsed.record = record_path(args.out.resolve(), run_id)
     # The check covers a stated ID and a drawn one, because a run is not the
     # other run of its own pair whichever way its ID arrived. It runs before
     # the first port opens, so a typed pair costs no bench time.
@@ -814,9 +901,7 @@ def _run_run(parsed: argparse.Namespace) -> int:
     try:
         return _run_on_nodes(args, plan, run_id)
     except KeyboardInterrupt:
-        # The directory held no record of this run ID before the run, so a
-        # record that stands there now belongs to this run.
-        if not record_path(args.out, run_id).exists():
+        if not parsed.record.exists():
             print("Stopped by the user. Bolis wrote no file.", file=sys.stderr)
         return EXIT_INTERRUPTED
 
@@ -855,7 +940,7 @@ def _run_on_nodes(args: RunArgs, plan: CellPlan, run_id: int) -> int:
 
     Raises:
         KeyboardInterrupt: The user pressed Ctrl-C before the first cell, or
-            pressed it again after the first one.
+            while the host wrote the files.
     """
     # These modules land here rather than at the top, because --print-plan
     # touches no port and the transport imports pyserial.
@@ -879,9 +964,10 @@ def _run_on_nodes(args: RunArgs, plan: CellPlan, run_id: int) -> int:
     ):
         sender_line = transport.Transport(sender_port)
         receiver_line = transport.Transport(receiver_port)
-        sender = parse_hello(sender_line.command("hello"))
-        receiver = parse_hello(receiver_line.command("hello"))
-        require_same_firmware(sender, receiver)
+        sender = _read_hello(sender_line, "sender", args)
+        receiver = _read_hello(receiver_line, "receiver", args)
+        with advise(f"To run a sweep, {_flash_advice(args)}"):
+            require_same_firmware(sender, receiver)
         display.introduce(
             RunHeader(
                 run_id=run_id,
@@ -898,7 +984,8 @@ def _run_on_nodes(args: RunArgs, plan: CellPlan, run_id: int) -> int:
 
         started_at = utc_now()
         runner = Orchestrator(sender_line, receiver_line, observer=display)
-        runner.assign_roles(run_id)
+        with advise(CHECK_BOARDS):
+            runner.assign_roles(run_id)
         start_s = time.monotonic()
         display.start()
         try:
@@ -922,12 +1009,71 @@ def _run_on_nodes(args: RunArgs, plan: CellPlan, run_id: int) -> int:
 
         if not end.is_interrupted:
             return 0 if end.error is None else 1
-        # The files stand before the wait, so a second Ctrl-C loses nothing.
+        # The files stand and the end is stated before the wait, so a second
+        # Ctrl-C loses nothing and needs no further line.
         if sender_line.is_pass_open:
-            display.state_waiting()
-            sender_line.wait_for_pass_end()
-            display.state_ready()
+            with contextlib.suppress(KeyboardInterrupt):
+                display.state_waiting()
+                sender_line.wait_for_pass_end()
+                display.state_ready()
         return EXIT_INTERRUPTED
+
+
+def _flash_advice(args: RunArgs) -> str:
+    """Returns the advice to write the firmware to both boards."""
+    return (
+        "write the firmware of this Bolis version to both boards:\n"
+        f"  bolis flash {args.sender_port} {args.receiver_port}"
+    )
+
+
+def _read_hello(
+    line: Any,  # noqa: ANN401
+    role: str,
+    args: RunArgs,
+) -> Hello:
+    """Asks a board for its hello reply, and names the board that fails.
+
+    Args:
+        line: The transport of the board.
+        role: The role of the board, sender or receiver.
+        args: The parsed options of bolis run.
+
+    Returns:
+        The hello reply.
+
+    Raises:
+        BolisPortLostError: The port stopped working.
+        BolisError: The board did not answer, or its reply does not meet the
+            contract of this host.
+    """
+    from bolis.transport import (  # noqa: PLC0415
+        BolisPortLostError,
+        BolisTimeoutError,
+    )
+
+    port = args.sender_port if role == "sender" else args.receiver_port
+    try:
+        return parse_hello(line.command("hello"))
+    except BolisPortLostError:
+        raise
+    except BolisTimeoutError as error:
+        # The sender answers nothing until the longest pass ends, which holds
+        # about 25 s of airtime.
+        raise BolisError(
+            f"the {role} on {port} did not answer.",
+            action=(
+                "If a run on this board stopped in the last 30 s, wait and start the "
+                f"run again.\nOtherwise, {_flash_advice(args)}"
+            ),
+            detail=f"The host reported: {error}",
+        ) from error
+    except BolisError as error:
+        raise BolisError(
+            f"this host cannot use the {role} on {port}.",
+            action=f"To use this board, {_flash_advice(args)}",
+            detail=f"The host reported: {error}",
+        ) from error
 
 
 def _save_run(args: RunArgs, plan: CellPlan, run: BenchRun, end: SweepEnd) -> None:
@@ -964,7 +1110,7 @@ def _save_run(args: RunArgs, plan: CellPlan, run: BenchRun, end: SweepEnd) -> No
         # The terminal counts the cells from 1.
         print(
             f"bolis: the run stopped in cell {end.stopped_cell_id + 1}, because "
-            f"{end.error}",
+            f"{end.error.message}",
             file=sys.stderr,
         )
     if end.is_interrupted and end.finished_count == 0:
@@ -1024,6 +1170,12 @@ def _save_run(args: RunArgs, plan: CellPlan, run: BenchRun, end: SweepEnd) -> No
     )
     for line in lines:
         print(printable(line))
+    if end.error is not None:
+        # The files stand above, so what to do next comes after them, and the
+        # text of the system comes last.
+        _print_lines([end.error.action or CHECK_BOARDS])
+        if end.error.detail:
+            _print_lines([end.error.detail])
 
 
 def _run_pair(parsed: argparse.Namespace) -> int:
@@ -1040,6 +1192,43 @@ def _run_pair(parsed: argparse.Namespace) -> int:
     return 0 if verdict.passed else EXIT_PAIR_NOT_PASSED
 
 
+def _state_error(parsed: argparse.Namespace, error: Exception) -> int:
+    """Prints the error that ended a command.
+
+    Args:
+        parsed: The arguments of the command.
+        error: What ended the command.
+
+    Returns:
+        EXIT_USAGE for a value that the user typed, and 1 for every other
+        error.
+    """
+    from bolis.console import error_lines  # noqa: PLC0415
+    from bolis.transport import BolisPortError, list_usb_ports  # noqa: PLC0415
+
+    if isinstance(error, BolisValidationError):
+        # Nothing started, so the lines state no data.
+        _print_lines([f"bolis: {error}", help_hint(f"bolis {parsed.command}")])
+        return EXIT_USAGE
+
+    if not isinstance(error, BolisError):
+        error = BolisError(
+            "an error that Bolis does not expect stopped the command.",
+            action=f"Report it with the last line of this text: {ISSUES_URL}",
+            detail=f"{type(error).__name__}: {error}",
+        )
+    if parsed.command == "run" and not error.outcome:
+        record = cast("Path | None", getattr(parsed, "record", None))
+        error.outcome = (
+            f"The run record is saved: {record}"
+            if record is not None and record.exists()
+            else "Bolis wrote no file."
+        )
+    ports = list_usb_ports() if isinstance(error, BolisPortError) else None
+    _print_lines(error_lines(error, ports))
+    return 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Parses the command line, runs the chosen command, and returns the exit status.
 
@@ -1048,11 +1237,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         0 on success. EXIT_PAIR_NOT_PASSED when bolis pair reads a pair that
-        does not pass. EXIT_INTERRUPTED when Ctrl-C ended the command. Another
-        non-zero status when a command fails.
+        does not pass. EXIT_INTERRUPTED when Ctrl-C ended the command.
+        EXIT_USAGE when an argument is wrong or missing. 1 when an error
+        stopped the command.
     """
     parser = build_parser()
     parsed = parser.parse_args(argv)
+    if parsed.command is None:
+        # The console imports rich, which --print-plan and --version do without.
+        from bolis.console import show_start  # noqa: PLC0415
+
+        show_start(sys.stdout, os.environ)
+        return 0
     handlers: dict[str, Callable[[argparse.Namespace], int]] = {
         "flash": _run_flash,
         "run": _run_run,
@@ -1066,8 +1262,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     # The CLI entry point is the one place that catches a broad exception, so a
     # user sees one message instead of a traceback (coding-standard.md).
     except Exception as error:  # noqa: BLE001
-        print(f"bolis: {error}", file=sys.stderr)
-        return 1
+        return _state_error(parsed, error)
 
 
 if __name__ == "__main__":

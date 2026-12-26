@@ -1174,6 +1174,8 @@ def write_report(document: Mapping[str, Any], directory: Path) -> Path:
     except OSError as error:
         temporary.unlink(missing_ok=True)
         raise BolisReportError(
-            f"the host did not write the report {path}. The system reported: {error}"
+            f"the host did not write the report {path}.",
+            action="Check that the disk has free space before the next run.",
+            detail=f"The system reported: {error}",
         ) from error
     return path

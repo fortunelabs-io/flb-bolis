@@ -70,6 +70,10 @@ A user who needs a specific ESP-IDF version or sdkconfig replaces step 3 with a 
 
 `--run-id` states the run ID of the run, and `--pair` states the run ID of the other run of a verification pair. Each one takes an unsigned integer of 32 bits. A run that states no `--run-id` draws one, and a run that states no `--pair` writes `null` into `verification_pair_run_id`. The host refuses a stated run ID that a record of the output directory already names, a value outside 0 to 4294967295 in either option, and a `--pair` equal to the run ID of the same run ([`2026-12-04-the-stated-run-id-and-the-pair-link.md`](./adr/2026-12-04-the-stated-run-id-and-the-pair-link.md)).
 
+**The start.** `bolis` without a command prints what Bolis does and the steps of a first run, and it exits with status 0. On a terminal, a logo stands above that text. `bolis run` and `bolis flash` without two ports list the USB serial ports of the machine and print a command to copy, and they exit with status 2. The list holds no port without a USB identity. It states no serial number, because the serial number of a native USB port can hold a MAC address. The scan opens no port.
+
+**An error.** An error states four parts in one order: what failed, what Bolis did with the data, what the user can do, and the text of the system. An error that leaves a part empty omits it. An error about a port that did not open also lists the USB serial ports. A wrong or missing argument draws one line and the command that prints the help, and no list of options. `bolis pair` states its errors in one line. If the host loses a serial port during a sweep, the run stops as section 7 states, and the finished cells stay.
+
 **The display of a run.** `bolis run` states the run before its first cell: both nodes, the baseline, the plan, the expected duration, and the output directory. It warns there about an empty geometry. During the sweep, the display has one of three forms.
 
 | Form | Applies | Output during the sweep |
@@ -88,7 +92,7 @@ The orchestrator reports the events of a run to an observer, and the display is 
 
 **An interruption.** The first Ctrl-C of a sweep takes effect at once. The host drops the attempt that it cut, writes the run record and the report with the status `stopped`, and states how many cells are saved. A cell that did not finish adds no entry, except for each attempt of it that ended before the interruption (section 7). If no cell finished, the host writes no file and states that. A sender runs no other command during a pass, and 2000 packets of 1470 bytes hold about 25 s of airtime `[derived]`. The host therefore waits, after both files stand, until the sender ends the pass. The next run can then start. A second Ctrl-C ends that wait, and it loses no file. The host holds a Ctrl-C that arrives while it writes the two files, and acts on it after the write. It sends no command to a node because of an interruption.
 
-`bolis run` exits with status 0 for a complete run, with status 1 when an error stopped it, and with status 130 when Ctrl-C ended it. The status 130 applies to every command of the host.
+`bolis run` exits with status 0 for a complete run, with status 1 when an error stopped it, with status 2 when an argument is wrong or missing, and with status 130 when Ctrl-C ended it. The statuses 2 and 130 apply to every command of the host.
 
 `bolis pair <record> <record>` reads the run records of the two runs of a verification pair and prints the verdict that section 9 defines. It opens no port and writes no file. It exits with status 0 for a pair that passes, with status 3 for a pair that does not pass, and with status 1 when the two records have no verdict.
 

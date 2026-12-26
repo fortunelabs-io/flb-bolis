@@ -19,16 +19,17 @@ one `hello` reply line, so the transport that owns the port stays a separate
 change and every test case runs offline.
 """
 
+import contextlib
 import hashlib
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Protocol
 
 import esptool.cmds  # type: ignore[import-untyped]
 
-from bolis import BolisError
+from bolis import BolisError, advise
 from bolis.protocol import Hello, decode_reply, parse_hello, require_same_firmware
 
 # The esptool loader of one node. esptool ships no type information, so this
@@ -208,9 +209,9 @@ def validate_local_port(port: str) -> str:
     """
     if _PORT_URL_MARK in port:
         raise BolisFlashError(
-            f"the port {port!r} names a URL rather than a device. Bolis flashes "
-            "a local device, because the host sends nothing off the machine of "
-            "the user."
+            f"the port {port!r} names a URL and not a device. Bolis opens local "
+            "devices alone, because it sends nothing off this machine.",
+            action="Name a serial port of this machine, such as /dev/ttyUSB0.",
         )
     return port
 
@@ -299,7 +300,11 @@ def read_manifest(directory: Path | None = None) -> Mapping[str, ImageEntry]:
     if not path.is_file():
         raise BolisFlashError(
             f"{file_name} is absent, so this package carries no prebuilt image. "
-            "An installed release carries the images, and a checkout does not."
+            "An installed release carries the images, and a checkout does not.",
+            action=(
+                "Install a release of Bolis, or build and write the image with "
+                "idf.py from components/bolis/examples/bench."
+            ),
         )
 
     try:
@@ -432,6 +437,31 @@ def confirm_node(reply_line: str, entry: ImageEntry) -> Hello:
     return hello
 
 
+@contextlib.contextmanager
+def _board_step(message: str, outcome: str, action: str) -> Iterator[None]:
+    """Raises a failure of esptool as an error that states what to do next.
+
+    Args:
+        message: What failed.
+        outcome: What the board holds after the failure.
+        action: What the user can do.
+
+    Yields:
+        Nothing.
+    """
+    try:
+        yield
+    # The errors of esptool derive from RuntimeError, and the errors of pyserial
+    # derive from OSError.
+    except (RuntimeError, OSError) as error:
+        raise BolisFlashError(
+            message,
+            outcome=outcome,
+            action=action,
+            detail=f"The system reported: {error}",
+        ) from error
+
+
 def _show_nothing(_line: str) -> None:
     """Drops a line of progress, for a caller that shows none."""
 
@@ -470,27 +500,49 @@ def flash_node(  # noqa: PLR0913
     Raises:
         BolisFlashError: The manifest or the image is absent or malformed, the
             manifest names no entry for the detected chip, the hash of the file
-            differs from the entry, or the node reports another ELF SHA-256.
+            differs from the entry, esptool did not reach the node, or the node
+            reports another ELF SHA-256.
     """
     validate_local_port(port)
     driver: FlashBackend = EsptoolBackend() if backend is None else backend
     root = FIRMWARE_DIRECTORY if directory is None else directory
 
-    manifest = read_manifest(root)
+    nothing_written = f"Bolis wrote nothing to the board on {port}."
+    with advise("Install the package of Bolis again.", nothing_written):
+        manifest = read_manifest(root)
     show_progress("detecting the chip.")
-    esp = driver.detect_chip(port, baud)
-    entry = resolve_entry(manifest, chip_key(driver.chip_name(esp)))
+    with _board_step(
+        f"Bolis did not detect the chip of the board on {port}.",
+        nothing_written,
+        "Check the name of the port and the USB cable of the board. Close every "
+        "other program that uses the port.",
+    ):
+        esp = driver.detect_chip(port, baud)
+    with advise("Use a board with one of these chips.", nothing_written):
+        entry = resolve_entry(manifest, chip_key(driver.chip_name(esp)))
 
     image_path = root / entry.file
-    verify_image(image_path, entry)
+    with advise("Install the package of Bolis again.", nothing_written):
+        verify_image(image_path, entry)
 
     show_progress(f"writing the {entry.chip} image.")
-    driver.attach_flash(esp)
-    driver.write_flash(esp, [(FLASH_ADDRESS, image_path.read_bytes())])
+    with _board_step(
+        f"the write to the board on {port} failed.",
+        "The image on this board is incomplete.",
+        "Check the USB cable of the board, and run the command again.",
+    ):
+        driver.attach_flash(esp)
+        driver.write_flash(esp, [(FLASH_ADDRESS, image_path.read_bytes())])
     show_progress("starting the image and reading the hello reply.")
-    driver.reset_chip(esp)
+    unconfirmed = f"The image is on the board on {port}, and no reply confirms it."
+    again = "Press the reset button of the board, and run the command again."
+    with _board_step(f"the board on {port} did not start again.", unconfirmed, again):
+        driver.reset_chip(esp)
+    with advise(again, unconfirmed):
+        reply_line = read_hello(port)
 
-    hello = confirm_node(read_hello(port), entry)
+    with advise("Run the command again."):
+        hello = confirm_node(reply_line, entry)
     show_progress("the node runs the image.")
     return hello
 
@@ -543,15 +595,22 @@ def flash_pair(  # noqa: PLR0913
             f"[1/2] sender on {sender_port}: {line}"
         ),
     )
-    receiver = flash_node(
-        receiver_port,
-        read_hello,
-        directory=directory,
-        backend=backend,
-        baud=baud,
-        show_progress=lambda line: show_progress(
-            f"[2/2] receiver on {receiver_port}: {line}"
-        ),
-    )
+    try:
+        receiver = flash_node(
+            receiver_port,
+            read_hello,
+            directory=directory,
+            backend=backend,
+            baud=baud,
+            show_progress=lambda line: show_progress(
+                f"[2/2] receiver on {receiver_port}: {line}"
+            ),
+        )
+    except BolisError as error:
+        # The write of the first board stands, and a user has to know that.
+        error.outcome = (
+            f"The board on {sender_port} runs the image. {error.outcome}".rstrip()
+        )
+        raise
     require_same_firmware(sender, receiver)
     return sender, receiver

@@ -18,11 +18,15 @@ already moved.
 """
 
 import contextlib
+import errno
+import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
 from typing import Any, Final, Protocol
 
 import serial  # type: ignore[import-untyped]
+from serial.tools import list_ports  # type: ignore[import-untyped]
 
 from bolis import BolisError
 from bolis.protocol import (
@@ -168,19 +172,96 @@ class BolisPortError(BolisError):
         port: The serial port that did not open.
     """
 
-    def __init__(self, port: str, reason: str) -> None:
+    def __init__(self, port: str, reason: str, *, is_denied: bool = False) -> None:
         """Builds the error from the port that did not open.
 
         Args:
             port: The serial port that did not open.
             reason: The reason that the serial library reported.
+            is_denied: Whether the system refuses the port to this user.
         """
         super().__init__(
-            f"the host could not open the port {port!r}. Check that a node is "
-            f"attached to it. Check that the user of this machine can read it. "
-            f"The serial library reported: {reason}"
+            f"the host did not open the port {port}.",
+            action=(
+                "Add your user to the group that owns the port, which is often "
+                "dialout, and log in again."
+                if is_denied
+                else "Check the name of the port and the USB cable of the board. "
+                "Close every other program that uses the port."
+            ),
+            detail=f"The system reported: {reason}",
         )
         self.port = port
+
+
+class BolisPortLostError(BolisError):
+    """Raised when an open serial port stops working.
+
+    A board that loses its USB cable raises it. The message names no port,
+    because a run record can hold the message, and the name of a native USB
+    port can hold a MAC address on some systems.
+
+    Attributes:
+        port: The serial port that stopped working.
+    """
+
+    def __init__(self, port: str, reason: str) -> None:
+        """Builds the message from the port and the reason.
+
+        Args:
+            port: The serial port that stopped working.
+            reason: The reason that the serial library reported.
+        """
+        super().__init__(
+            "the host lost the serial port of a board.",
+            action=(
+                f"Check the USB cable of the board on {port}, and run the command "
+                "again."
+            ),
+            detail=f"The system reported: {reason}",
+        )
+        self.port = port
+
+
+@dataclass(frozen=True)
+class UsbPort:
+    """One USB serial port of this machine.
+
+    The type holds no serial number, because the serial number of a native USB
+    port can hold a MAC address (specification section 7).
+
+    Attributes:
+        device: The name that opens the port, such as /dev/ttyUSB0.
+        description: What the device calls itself.
+    """
+
+    device: str
+    description: str
+
+
+def list_usb_ports() -> list[UsbPort]:
+    """Finds the USB serial ports of this machine, and opens none of them.
+
+    A port without a USB identity is no board that a cable connects, such as
+    the fixed serial ports of a PC, so the list leaves it out.
+
+    Returns:
+        The ports, in the natural order of their names.
+    """
+    ports = [
+        UsbPort(device=str(port.device), description=str(port.description))
+        for port in list_ports.comports()
+        if port.vid is not None
+    ]
+    return sorted(
+        ports,
+        # A number inside a name sorts by its value, so ttyUSB2 comes before
+        # ttyUSB10.
+        key=lambda port: [
+            (int(part), "") if part.isdecimal() else (-1, part)
+            for part in re.split(r"(\d+)", port.device)
+        ],
+    )
 
 
 class Port(Protocol):
@@ -237,14 +318,18 @@ class SerialPort:
     next read rather than reaching a caller in pieces.
     """
 
-    def __init__(self, raw: RawSerial, clock: Clock = time.monotonic) -> None:
+    def __init__(
+        self, raw: RawSerial, clock: Clock = time.monotonic, *, name: str = "this port"
+    ) -> None:
         """Wraps one open serial port.
 
         Args:
             raw: The open port.
             clock: A reader of a monotonic clock, in seconds.
+            name: The name of the port, for an error.
         """
         self._raw = raw
+        self._name = name
         self._clock = clock
         self._buffer = ""
 
@@ -257,6 +342,9 @@ class SerialPort:
         Returns:
             One line with its line ending, or the empty text when the timeout
             passes before a line ending arrives.
+
+        Raises:
+            BolisPortLostError: The port stopped working.
         """
         deadline = self._clock() + timeout_s
         while True:
@@ -267,7 +355,8 @@ class SerialPort:
             if remaining <= 0.0:
                 return ""
             self._raw.timeout = remaining
-            chunk = self._raw.read_until(_LINE_ENDING_BYTES)
+            with self._lost_port():
+                chunk = self._raw.read_until(_LINE_ENDING_BYTES)
             if chunk:
                 self._buffer += chunk.decode("ascii", errors="replace")
 
@@ -279,13 +368,26 @@ class SerialPort:
 
         Args:
             text: The line to write.
+
+        Raises:
+            BolisPortLostError: The port stopped working.
         """
-        self._raw.write(text.encode("ascii"))
-        self._raw.flush()
+        with self._lost_port():
+            self._raw.write(text.encode("ascii"))
+            self._raw.flush()
 
     def close(self) -> None:
         """Releases the port."""
         self._raw.close()
+
+    @contextlib.contextmanager
+    def _lost_port(self) -> Iterator[None]:
+        """Raises a failure of the port as an error that a run can stop on."""
+        try:
+            yield
+        except OSError as error:
+            # The errors of pyserial derive from OSError.
+            raise BolisPortLostError(self._name, str(error)) from error
 
     def _take_line(self) -> str:
         """Removes the first complete line from the buffer and returns it.
@@ -339,8 +441,10 @@ def open_serial_port(port: str, baud: int = BAUD) -> SerialPort:
             timeout=0.0,
         )
     except serial.SerialException as error:
-        raise BolisPortError(port, str(error)) from error
-    return SerialPort(raw)
+        raise BolisPortError(
+            port, str(error), is_denied=error.errno == errno.EACCES
+        ) from error
+    return SerialPort(raw, name=port)
 
 
 class Transport:

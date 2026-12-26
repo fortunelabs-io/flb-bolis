@@ -17,6 +17,7 @@ import bolis.console
 import bolis.flasher
 import bolis.orchestrator
 import bolis.record
+import bolis.report
 import bolis.transport
 from bolis import BolisError
 from bolis.cli import (
@@ -37,7 +38,13 @@ from bolis.console import Form
 from bolis.protocol import PROTO_VERSION, decode_reply
 from bolis.record import read_record
 from bolis.sweep import Baseline
-from bolis.transport import BolisPassSilentError
+from bolis.transport import (
+    BolisPassSilentError,
+    BolisPortError,
+    BolisPortLostError,
+    BolisTimeoutError,
+    UsbPort,
+)
 
 # The literal values below come from thinkbook section 8, decision
 # 2026-10-01-local-one-variable-sweep.md, and decision
@@ -408,6 +415,8 @@ class _FakeLine:
         self.cells_seen = 0
         self.silent_cell = -1
         self.interrupted_go = -1
+        self.go_error: BaseException = KeyboardInterrupt()
+        self.hello_error: BolisError | None = None
         self.goes_seen = 0
         self.is_pass_open = False
         self.on_wait: Callable[[], None] = lambda: None
@@ -418,6 +427,8 @@ class _FakeLine:
         given = fields or {}
         self.sent.append((name, dict(given)))
         if name == "hello":
+            if self.hello_error is not None:
+                raise self.hello_error
             return decode_reply(self.hello)
         if name == "role":
             return _FakeReply({"role": self.role, "mac": "aa:bb:cc:dd:ee:ff"})
@@ -446,7 +457,7 @@ class _FakeLine:
         self.goes_seen += 1
         if self.goes_seen == self.interrupted_go:
             self.is_pass_open = True
-            raise KeyboardInterrupt
+            raise self.go_error
         if fields["cell_id"] == self.silent_cell:
             raise BolisPassSilentError(len(self.sent), 3.0, 700)
         return _FakeReply(
@@ -471,6 +482,8 @@ def attach_fake_nodes(  # noqa: PLR0913
     refuse_cell_from: int = -1,
     silent_cell: int = -1,
     interrupted_go: int = -1,
+    go_error: BaseException | None = None,
+    receiver_error: BolisError | None = None,
     on_wait: Callable[[], None] = lambda: None,
 ) -> dict[str, _FakeLine]:
     """Gives the run two nodes that answer from a script and hold no device.
@@ -485,6 +498,8 @@ def attach_fake_nodes(  # noqa: PLR0913
             A negative value silences none.
         interrupted_go: The go command, counting from 1, during which the user
             presses Ctrl-C. A negative value interrupts none.
+        go_error: What that go command raises in place of a Ctrl-C.
+        receiver_error: What the hello command of the receiver raises.
         on_wait: What happens while the host waits for the end of a pass.
 
     Returns:
@@ -503,7 +518,10 @@ def attach_fake_nodes(  # noqa: PLR0913
             line.refuse_cell_from = refuse_cell_from
             line.silent_cell = silent_cell
             line.interrupted_go = interrupted_go
+            line.go_error = go_error or KeyboardInterrupt()
             line.on_wait = on_wait
+        else:
+            line.hello_error = receiver_error
         lines[line.role] = line
         return line
 
@@ -668,7 +686,7 @@ def test_a_run_refuses_a_pair_that_names_the_run_itself(
         ]
     )
 
-    assert status == 1
+    assert status == ARGPARSE_USAGE_ERROR
     assert "the run ID of this run" in capsys.readouterr().err
     assert not sorted(tmp_path.glob("*.json"))
 
@@ -682,7 +700,7 @@ def test_a_run_refuses_an_id_outside_the_range_of_a_run_id(
         ["run", *PORTS, "--out", str(tmp_path), option, str(RUN_ID_ABOVE_RANGE)]
     )
 
-    assert status == 1
+    assert status == ARGPARSE_USAGE_ERROR
     assert "A run ID holds 0 to 4294967295" in capsys.readouterr().err
 
 
@@ -868,6 +886,21 @@ def test_ctrl_c_before_a_cell_finished_writes_no_file(
     assert captured.out == ""
     assert "No cell finished, so Bolis wrote no file." in captured.err
     assert "Both boards are ready for the next run." in captured.err
+
+
+def test_a_second_ctrl_c_states_the_end_once(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """The first Ctrl-C already stated that no file exists."""
+
+    def press_again() -> None:
+        raise KeyboardInterrupt
+
+    attach_fake_nodes(monkeypatch, interrupted_go=1, on_wait=press_again)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path)]) == INTERRUPTED
+
+    assert capsys.readouterr().err.count("Stopped by the user.") == 1
 
 
 def test_ctrl_c_before_the_sweep_writes_no_file(
@@ -1211,7 +1244,7 @@ def test_main_run_rejects_a_channel_outside_the_range(
 ) -> None:
     """Bolis run with an out-of-range channel exits non-zero and names the value."""
     status = main(["run", *PORTS, "--channel", "99"])
-    assert status == 1
+    assert status == ARGPARSE_USAGE_ERROR
     assert "99" in capsys.readouterr().err
 
 
@@ -1227,5 +1260,200 @@ def test_main_run_rejects_a_payload_limit_outside_the_two_the_contract_names(
 def test_main_flash_rejects_two_equal_ports(capsys: pytest.CaptureFixture[str]) -> None:
     """Bolis flash with the same port twice exits non-zero and names the port."""
     status = main(["flash", "/dev/ttyUSB0", "/dev/ttyUSB0"])
-    assert status == 1
+    assert status == ARGPARSE_USAGE_ERROR
     assert "ttyUSB0" in capsys.readouterr().err
+
+
+def list_two_boards(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gives this machine two boards, whatever a cable connects to it."""
+    ports = [UsbPort(port, "USB Serial") for port in PORTS]
+    monkeypatch.setattr(bolis.transport, "list_usb_ports", lambda: ports)
+
+
+def test_bolis_without_a_command_states_the_steps(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A user who types the name alone learns what to type next."""
+    assert main([]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert captured.out.startswith("Bolis measures frame loss")
+    for command in ("bolis flash /dev/", "bolis run /dev/"):
+        assert command in captured.out
+
+
+@pytest.mark.parametrize("command", ["run", "flash"])
+@pytest.mark.parametrize("typed", [(), PORTS[1:]])
+def test_a_command_without_its_ports_lists_them(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    typed: tuple[str, ...],
+) -> None:
+    """The answer opens no port, and it ends with a command to copy."""
+    list_two_boards(monkeypatch)
+    monkeypatch.delattr(bolis.transport, "open_serial_port")
+
+    assert main([command, *typed]) == ARGPARSE_USAGE_ERROR
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    first, second = PORTS[::-1] if typed else PORTS
+    assert captured.err.startswith(f"bolis {command} needs two serial ports")
+    assert captured.err.endswith(f"Try:  bolis {command} {first} {second}\n")
+
+
+@pytest.mark.parametrize("command", ["run", "flash"])
+def test_the_help_shows_both_ports_as_necessary(
+    capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    """The usage text marks an optional argument with brackets."""
+    with pytest.raises(SystemExit):
+        main([command, "--help"])
+
+    out = capsys.readouterr().out
+    assert "sender_port receiver_port" in out
+    assert "[sender_port]" not in out
+
+
+@pytest.mark.parametrize(
+    ("argv", "failed", "prog"),
+    [
+        (["rum"], "invalid choice: 'rum'", "bolis"),
+        (["run", *PORTS, "--channel", "x"], "invalid int value: 'x'", "bolis run"),
+        (["pair", "one.json"], "required: other_record", "bolis pair"),
+    ],
+)
+def test_a_wrong_argument_draws_two_lines(
+    capsys: pytest.CaptureFixture[str], argv: list[str], failed: str, prog: str
+) -> None:
+    """The error stands first, and no list of options pushes it away."""
+    with pytest.raises(SystemExit) as caught:
+        main(argv)
+
+    assert caught.value.code == ARGPARSE_USAGE_ERROR
+    first, second = capsys.readouterr().err.splitlines()
+    assert first.startswith(f"{prog}: ")
+    assert failed in first
+    assert second == f'Run "{prog} --help" for every option.'
+
+
+def test_a_wrong_value_names_the_help(capsys: pytest.CaptureFixture[str]) -> None:
+    """A value outside its range draws the same second line."""
+    assert main(["run", *PORTS, "--power", "45"]) == ARGPARSE_USAGE_ERROR
+
+    first, second = capsys.readouterr().err.splitlines()
+    assert "45" in first
+    assert second == 'Run "bolis run --help" for every option.'
+
+
+def test_a_port_that_does_not_open_lists_the_ports(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """The error names the port, the data, the check, the ports, and the system."""
+
+    def refuse(port: str) -> None:
+        raise BolisPortError(port, "[Errno 2] No such file")
+
+    list_two_boards(monkeypatch)
+    monkeypatch.setattr(bolis.transport, "open_serial_port", refuse)
+
+    assert main(["run", "/dev/nope", PORTS[1], "--out", str(tmp_path)]) == 1
+
+    lines = capsys.readouterr().err.splitlines()
+    assert lines[0] == "bolis: the host did not open the port /dev/nope."
+    assert lines[1] == "Bolis wrote no file."
+    assert lines[2].startswith("Check the name of the port")
+    assert f"  {PORTS[0]}   USB Serial" in lines
+    assert lines[-1] == "The system reported: [Errno 2] No such file"
+
+
+def test_a_board_that_does_not_answer_is_named(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """The error states which of the two boards is silent and what to type."""
+    silent = BolisTimeoutError("hello", 0, 2.0, 2)
+    attach_fake_nodes(monkeypatch, receiver_error=silent)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path)]) == 1
+
+    lines = capsys.readouterr().err.splitlines()
+    assert lines[0] == f"bolis: the receiver on {PORTS[1]} did not answer."
+    assert lines[1] == "Bolis wrote no file."
+    assert any(line.startswith("Otherwise, write the firmware") for line in lines)
+    assert f"  bolis flash {PORTS[0]} {PORTS[1]}" in lines
+    assert lines[-1] == f"The host reported: {silent}"
+
+
+def test_a_board_of_another_version_draws_the_flash_command(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """A board that speaks another contract needs the firmware of this host."""
+    old = BolisError("the node states proto 1.")
+    attach_fake_nodes(monkeypatch, receiver_error=old)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path)]) == 1
+
+    lines = capsys.readouterr().err.splitlines()
+    assert lines[0] == f"bolis: this host cannot use the receiver on {PORTS[1]}."
+    assert f"  bolis flash {PORTS[0]} {PORTS[1]}" in lines
+    assert lines[-1] == "The host reported: the node states proto 1."
+
+
+def test_a_lost_cable_keeps_the_finished_cells(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """A board that goes away stops the run, and the record holds the rest."""
+    lost = BolisPortLostError(PORTS[0], "device disconnected")
+    attach_fake_nodes(monkeypatch, interrupted_go=6, go_error=lost)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path), "--quiet"]) == 1
+
+    document = read_only_record(tmp_path)
+    assert document["run"]["status"] == "stopped"
+    assert [entry["cell_id"] for entry in document["cells"]] == list(range(5))
+    assert PORTS[0] not in json.dumps(document)
+
+    captured = capsys.readouterr()
+    assert captured.out.startswith("5 of 108 cells are saved.\n")
+    assert captured.err.splitlines() == [
+        "bolis: the run stopped in cell 6, because the host lost the serial port of "
+        "a board.",
+        f"Check the USB cable of the board on {PORTS[0]}, and run the command again.",
+        "The system reported: device disconnected",
+    ]
+
+
+def test_an_error_that_bolis_does_not_expect_names_the_page_for_reports(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """The error states the data, where to report it, and its type."""
+    attach_fake_nodes(monkeypatch, interrupted_go=2, go_error=KeyError("rssi"))
+
+    assert main(["run", *PORTS, "--out", str(tmp_path), "--quiet"]) == 1
+
+    lines = capsys.readouterr().err.splitlines()
+    assert lines[0].startswith("bolis: an error that Bolis does not expect")
+    assert lines[1] == "Bolis wrote no file."
+    assert "/issues" in lines[2]
+    assert lines[3] == "KeyError: 'rssi'"
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_report_that_fails_states_that_the_record_is_saved(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """The record holds the run, so its path is what a user needs."""
+
+    def refuse(_document: object, _directory: Path) -> Path:
+        raise BolisError("the host did not write the report.")
+
+    attach_fake_nodes(monkeypatch)
+    monkeypatch.setattr(bolis.report, "write_report", refuse)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path), "--quiet"]) == 1
+
+    (record,) = tmp_path.glob("*.json")
+    lines = capsys.readouterr().err.splitlines()
+    assert lines[1] == f"The run record is saved: {record}"

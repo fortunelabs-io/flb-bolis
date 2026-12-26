@@ -4,10 +4,15 @@ Every case runs with no serial port and with no node. The transport takes a
 port and a clock, so a case drives a timeout without waiting for one.
 """
 
+import errno
 import json
+import types
+from collections.abc import Callable
 
 import pytest
+import serial
 
+import bolis.transport
 from bolis import BolisError
 from bolis.protocol import (
     LINE_PREFIX,
@@ -23,9 +28,12 @@ from bolis.transport import (
     BolisNodeResetError,
     BolisPassSilentError,
     BolisPortError,
+    BolisPortLostError,
     BolisTimeoutError,
     SerialPort,
     Transport,
+    UsbPort,
+    list_usb_ports,
     open_serial_port,
 )
 
@@ -501,7 +509,79 @@ def test_open_serial_port_names_the_port_that_did_not_open() -> None:
         open_serial_port("/dev/ttyUSB-absent")
 
     assert caught.value.port == "/dev/ttyUSB-absent"
-    assert "attached" in str(caught.value)
+    assert "/dev/ttyUSB-absent" in caught.value.message
+    assert "Check the name of the port" in caught.value.action
+    assert caught.value.detail.startswith("The system reported: ")
+
+
+def test_a_port_that_the_system_denies_names_the_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A user without the right to a port learns how to get it."""
+
+    def deny(**_options: object) -> None:
+        raise serial.SerialException(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr(serial, "Serial", deny)
+    with pytest.raises(BolisPortError) as caught:
+        open_serial_port("/dev/ttyUSB0")
+
+    assert "group that owns the port" in caught.value.action
+
+
+class LostRawSerial(FakeRawSerial):
+    """A serial port whose board lost its cable."""
+
+    def read_until(self, expected: bytes) -> bytes:
+        """Raises what pyserial raises for a device that is gone."""
+        raise serial.SerialException("device disconnected")
+
+    def write(self, data: bytes) -> int:
+        """Raises what the system raises for a device that is gone."""
+        raise OSError(errno.EIO, "Input/output error")
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(lambda port: port.read_line(1.0), id="read"),
+        pytest.param(lambda port: port.write("@bol {}\n"), id="write"),
+    ],
+)
+def test_a_lost_port_raises_an_error_of_bolis(
+    call: Callable[[SerialPort], object],
+) -> None:
+    """A run stops on an error of Bolis and keeps its cells."""
+    port = SerialPort(LostRawSerial([]), clock=StepClock(), name="/dev/ttyUSB7")
+    with pytest.raises(BolisPortLostError) as caught:
+        call(port)
+
+    assert "/dev/ttyUSB7" in caught.value.action
+    # A run record can hold the text, and a port name can hold a MAC address.
+    assert "/dev/ttyUSB7" not in str(caught.value)
+
+
+def test_the_port_list_holds_usb_ports_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The list leaves out a fixed port and every serial number."""
+
+    def found(device: str, vid: int | None) -> types.SimpleNamespace:
+        return types.SimpleNamespace(
+            device=device,
+            description="USB Serial",
+            vid=vid,
+            serial_number="AA:BB:CC:DD:EE:FF",
+        )
+
+    names = ["/dev/ttyUSB10", "/dev/ttyUSB2", "/dev/ttyACM0"]
+    ports = [*(found(name, 0x303A) for name in names), found("/dev/ttyS0", None)]
+    monkeypatch.setattr(bolis.transport.list_ports, "comports", lambda: ports)
+
+    assert list_usb_ports() == [
+        UsbPort("/dev/ttyACM0", "USB Serial"),
+        UsbPort("/dev/ttyUSB2", "USB Serial"),
+        UsbPort("/dev/ttyUSB10", "USB Serial"),
+    ]
+    assert "AA:BB" not in repr(list_usb_ports())
 
 
 def test_open_serial_port_refuses_a_url() -> None:
