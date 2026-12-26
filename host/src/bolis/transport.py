@@ -17,6 +17,7 @@ measures silence rather than the duration of a pass. The host never retries
 already moved.
 """
 
+import contextlib
 import time
 from collections.abc import Callable, Mapping
 from typing import Any, Final, Protocol
@@ -374,6 +375,7 @@ class Transport:
         self._liveness_timeout_s = liveness_timeout_s
         self._next_seq_value = 0
         self._highest_seq = -1
+        self._is_pass_open = False
 
     def command(self, name: str, fields: Mapping[str, Any] | None = None) -> Reply:
         """Sends one command and returns the reply that the node wrote.
@@ -472,7 +474,28 @@ class Transport:
             BolisProtocolError: A line did not meet the wire contract, or a
                 reply stated a `done` value that is not a boolean.
         """
+        # An interruption can leave this method at any line, so the flag rises
+        # before the command leaves the host.
+        self._is_pass_open = True
         seq = self._send(GO_COMMAND, fields)
+        try:
+            reply = self._follow_pass(seq, on_progress)
+        except BolisError:
+            self._is_pass_open = False
+            raise
+        self._is_pass_open = False
+        return reply
+
+    def _follow_pass(self, seq: int, on_progress: ProgressHandler | None) -> Reply:
+        """Reads the replies of one pass until the reply that ends it.
+
+        Args:
+            seq: The sequence number of the go command.
+            on_progress: A handler that each progress reply reaches, or None.
+
+        Returns:
+            The reply that carries `done` set to true.
+        """
         frames_sent: int | None = None
 
         while True:
@@ -486,6 +509,26 @@ class Transport:
             frames_sent = read_frames_sent(reply)
             if on_progress is not None:
                 on_progress(reply)
+
+    @property
+    def is_pass_open(self) -> bool:
+        """Returns whether an interruption left a pass that the node still runs."""
+        return self._is_pass_open
+
+    def wait_for_pass_end(self) -> None:
+        """Waits until the node ends a pass that the host stopped following.
+
+        A sender answers no other command during a pass, so a run that starts
+        earlier finds a node that does not reply. A pass that falls silent, a
+        node that started again, and a line that does not meet the contract
+        each end the wait as well, because no result depends on this pass.
+        """
+        if not self._is_pass_open:
+            return
+        # The go command is the last one that this transport sent.
+        with contextlib.suppress(BolisError):
+            self._follow_pass(self._highest_seq, None)
+        self._is_pass_open = False
 
     def close(self) -> None:
         """Releases the port of this transport."""

@@ -8,7 +8,8 @@ bolis run --print-plan resolves the baseline, builds the cell plan, prints it,
 and returns 0 (decision 2026-11-10-run-plan-resolution.md). Without that flag,
 bolis run builds the same plan, gives each node its role, runs every cell, and
 writes one run record and one report into the directory that --out names. A run
-that loses a node keeps the cells that ran and states why it stopped.
+that loses a node, or that the user interrupts with Ctrl-C, keeps the cells
+that ran and states why it stopped.
 
 bolis flash writes the image to both nodes through the esptool Python API,
 then reads the hello reply of each node over the control line transport. That
@@ -21,11 +22,14 @@ the verdict of the pair (decision
 """
 
 import argparse
+import contextlib
 import os
 import random
+import signal
 import sys
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+import time
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, cast
@@ -54,6 +58,11 @@ from bolis.sweep import (
 # the status 1 of an error and from the status 2 of argparse, so a script tells
 # a failed pair from a pair that has no verdict.
 EXIT_PAIR_NOT_PASSED = 3
+
+# The exit status of a command that Ctrl-C ended. A shell states the same
+# status, 128 plus the number of the signal, for a program that the signal
+# ended.
+EXIT_INTERRUPTED = 130
 
 MODE_CHOICES = ("broadcast", "unicast")
 DEFAULT_MODE = "broadcast"
@@ -667,18 +676,83 @@ def condition_of(cell: Cell, plan: CellPlan) -> dict[str, int]:
     }
 
 
+@dataclass
+class SweepEnd:
+    """What a sweep left, whether it reached the end of its plan or stopped.
+
+    Attributes:
+        entries: One list of attempt entries per cell that ran, in run order.
+        finished_count: The count of cells that ran every pass.
+        stopped_cell_id: The cell in which the sweep stopped, counting from 0,
+            or None when the sweep reached the end of its plan.
+        error: What stopped the sweep, or None when the user interrupted it
+            and when the sweep reached the end of its plan.
+    """
+
+    entries: list[Any] = field(default_factory=list)
+    finished_count: int = 0
+    stopped_cell_id: int | None = None
+    error: BolisError | None = None
+
+    @property
+    def is_interrupted(self) -> bool:
+        """Returns whether the user interrupted the sweep."""
+        return self.stopped_cell_id is not None and self.error is None
+
+    @property
+    def stopped_reason(self) -> str | None:
+        """Returns why the sweep stopped, as the run record states it."""
+        if self.stopped_cell_id is None:
+            return None
+        if self.error is None:
+            return f"the user interrupted the run in cell {self.stopped_cell_id}."
+        return f"cell {self.stopped_cell_id} stopped the run: {self.error}"
+
+
+@contextlib.contextmanager
+def _hold_interrupt() -> Iterator[None]:
+    """Holds a Ctrl-C until the block ends, and raises it then.
+
+    The record and the report are the product of a run that took minutes at a
+    bench, so no Ctrl-C reaches the host while it writes them.
+
+    Yields:
+        Nothing.
+    """
+    if signal.getsignal(signal.SIGINT) is not signal.default_int_handler:
+        # The caller of this process ignores the signal or handles it itself.
+        yield
+        return
+
+    held = False
+
+    def hold(_number: int, _frame: object) -> None:
+        nonlocal held
+        held = True
+
+    signal.signal(signal.SIGINT, hold)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+    if held:
+        raise KeyboardInterrupt
+
+
 def _sweep(
     runner: Any,  # noqa: ANN401
     plan: CellPlan,
     mode: str,
-) -> tuple[list[Any], str | None]:
-    """Runs every cell of a plan and reports why the run stopped.
+) -> SweepEnd:
+    """Runs every cell of a plan and reports how the sweep ended.
 
     A run that loses a node keeps the cells that ran, because the record of a
     partial run still states what the bench measured
     (decision 2026-11-12-serial-transport-reply-timeouts.md). It also keeps
-    the attempts of the cell in which it stopped, because a record that drops
-    an attempt cannot be audited (decision 2026-11-12-run-record-format.md).
+    the attempts that ended in the cell in which it stopped, because a record
+    that drops an attempt cannot be audited (decision
+    2026-11-12-run-record-format.md). An interruption keeps the same entries,
+    and it drops the attempt that it cut.
 
     Args:
         runner: The orchestrator of this run.
@@ -686,21 +760,30 @@ def _sweep(
         mode: The run mode, broadcast or unicast.
 
     Returns:
-        The entries of every cell that ran, and the reason the run stopped, or
-        None when the run reached the end of its plan.
+        The entries of every cell that ran, and what stopped the sweep.
     """
     # The orchestrator imports pyserial, so it loads here as it does in
     # _run_run.
-    from bolis.orchestrator import BolisCellStoppedError  # noqa: PLC0415
+    from bolis.orchestrator import (  # noqa: PLC0415
+        BolisCellInterruptedError,
+        BolisCellStoppedError,
+    )
 
-    entries: list[Any] = []
+    end = SweepEnd()
     for cell_id, cell in enumerate(plan.cells):
         try:
-            entries.append(runner.run_cell(cell_id, condition_of(cell, plan), mode))
+            end.entries.append(runner.run_cell(cell_id, condition_of(cell, plan), mode))
+            end.finished_count += 1
         except BolisCellStoppedError as error:
-            entries.append(error.entries)
-            return entries, f"cell {cell_id} stopped the run: {error}"
-    return entries, None
+            end.entries.append(error.entries)
+            end.stopped_cell_id = cell_id
+            if not isinstance(error, BolisCellInterruptedError):
+                end.error = error
+            return end
+        except KeyboardInterrupt:
+            end.stopped_cell_id = cell_id
+            return end
+    return end
 
 
 def _run_run(parsed: argparse.Namespace) -> int:
@@ -710,27 +793,13 @@ def _run_run(parsed: argparse.Namespace) -> int:
         print(format_plan(plan, args.plan, args.mode))
         return 0
 
-    # These modules land here rather than at the top, because --print-plan
-    # touches no port and the transport imports pyserial.
-    from bolis import transport  # noqa: PLC0415
-    from bolis.console import RunHeader, build_display, choose_form  # noqa: PLC0415
-    from bolis.orchestrator import (  # noqa: PLC0415
-        Bench,
-        Orchestrator,
-        build_cells,
-        build_declared,
-        build_firmware,
-        build_nodes,
-        build_run,
-        build_setup,
-        pass_names,
-    )
+    # The record module lands here rather than at the top, because
+    # --print-plan writes no file.
     from bolis.record import (  # noqa: PLC0415
         prepare_directory,
+        record_path,
         resolve_run_id,
-        write_record,
     )
-    from bolis.report import write_report  # noqa: PLC0415
 
     # A run that the host cannot record is a run that wasted a bench, so the
     # directory is checked before the first cell
@@ -742,6 +811,58 @@ def _run_run(parsed: argparse.Namespace) -> int:
     # the first port opens, so a typed pair costs no bench time.
     validate_pair_differs(run_id, args.pair_run_id)
 
+    try:
+        return _run_on_nodes(args, plan, run_id)
+    except KeyboardInterrupt:
+        # The directory held no record of this run ID before the run, so a
+        # record that stands there now belongs to this run.
+        if not record_path(args.out, run_id).exists():
+            print("Stopped by the user. Bolis wrote no file.", file=sys.stderr)
+        return EXIT_INTERRUPTED
+
+
+@dataclass(frozen=True)
+class BenchRun:
+    """What the host holds about a run beside its options and its cells.
+
+    Attributes:
+        run_id: The run ID.
+        started_at: The start, in RFC 3339 form with a Z suffix.
+        ended_at: The end, in RFC 3339 form with a Z suffix.
+        duration_s: The duration of the sweep, in seconds.
+        sender: The condition that the sender stated.
+        receiver: The condition that the receiver stated.
+    """
+
+    run_id: int
+    started_at: str
+    ended_at: str
+    duration_s: float
+    sender: Hello
+    receiver: Hello
+
+
+def _run_on_nodes(args: RunArgs, plan: CellPlan, run_id: int) -> int:
+    """Runs one plan on both nodes, and saves and states what it left.
+
+    Args:
+        args: The parsed options of bolis run.
+        plan: The cells to run.
+        run_id: The run ID of this run.
+
+    Returns:
+        The exit status of bolis run.
+
+    Raises:
+        KeyboardInterrupt: The user pressed Ctrl-C before the first cell, or
+            pressed it again after the first one.
+    """
+    # These modules land here rather than at the top, because --print-plan
+    # touches no port and the transport imports pyserial.
+    from bolis import transport  # noqa: PLC0415
+    from bolis.console import RunHeader, build_display, choose_form  # noqa: PLC0415
+    from bolis.orchestrator import Orchestrator, pass_names  # noqa: PLC0415
+
     # The progress goes to stderr, so a user who sends the result to a file
     # still sees it.
     names = pass_names(args.mode)
@@ -750,77 +871,159 @@ def _run_run(parsed: argparse.Namespace) -> int:
     )
     display = build_display(form, plan, names, sys.stderr)
 
-    sender_port = transport.open_serial_port(args.sender_port)
-    try:
-        receiver_port = transport.open_serial_port(args.receiver_port)
-        try:
-            sender_line = transport.Transport(sender_port)
-            receiver_line = transport.Transport(receiver_port)
-            sender = parse_hello(sender_line.command("hello"))
-            receiver = parse_hello(receiver_line.command("hello"))
-            require_same_firmware(sender, receiver)
-            display.introduce(
-                RunHeader(
-                    run_id=run_id,
-                    sender_port=args.sender_port,
-                    sender=sender,
-                    receiver_port=args.receiver_port,
-                    receiver=receiver,
-                    plan=plan,
-                    pass_names=names,
-                    out=args.out.resolve(),
-                    has_geometry=any(args.declared_text.values()),
-                )
+    with (
+        contextlib.closing(transport.open_serial_port(args.sender_port)) as sender_port,
+        contextlib.closing(
+            transport.open_serial_port(args.receiver_port)
+        ) as receiver_port,
+    ):
+        sender_line = transport.Transport(sender_port)
+        receiver_line = transport.Transport(receiver_port)
+        sender = parse_hello(sender_line.command("hello"))
+        receiver = parse_hello(receiver_line.command("hello"))
+        require_same_firmware(sender, receiver)
+        display.introduce(
+            RunHeader(
+                run_id=run_id,
+                sender_port=args.sender_port,
+                sender=sender,
+                receiver_port=args.receiver_port,
+                receiver=receiver,
+                plan=plan,
+                pass_names=names,
+                out=args.out.resolve(),
+                has_geometry=any(args.declared_text.values()),
             )
+        )
 
-            started_at = utc_now()
-            runner = Orchestrator(sender_line, receiver_line, observer=display)
-            runner.assign_roles(run_id)
-            display.start()
-            try:
-                entries, stopped_reason = _sweep(runner, plan, args.mode)
-            finally:
+        started_at = utc_now()
+        runner = Orchestrator(sender_line, receiver_line, observer=display)
+        runner.assign_roles(run_id)
+        start_s = time.monotonic()
+        display.start()
+        try:
+            end = _sweep(runner, plan, args.mode)
+            with _hold_interrupt():
+                duration_s = time.monotonic() - start_s
                 display.close()
-            ended_at = utc_now()
+                if end.is_interrupted:
+                    display.state_stopping()
+                bench_run = BenchRun(
+                    run_id=run_id,
+                    started_at=started_at,
+                    ended_at=utc_now(),
+                    duration_s=duration_s,
+                    sender=sender,
+                    receiver=receiver,
+                )
+                _save_run(args, plan, bench_run, end)
         finally:
-            receiver_port.close()
-    finally:
-        sender_port.close()
+            display.close()
+
+        if not end.is_interrupted:
+            return 0 if end.error is None else 1
+        # The files stand before the wait, so a second Ctrl-C loses nothing.
+        if sender_line.is_pass_open:
+            display.state_waiting()
+            sender_line.wait_for_pass_end()
+            display.state_ready()
+        return EXIT_INTERRUPTED
+
+
+def _save_run(args: RunArgs, plan: CellPlan, run: BenchRun, end: SweepEnd) -> None:
+    """Writes the record and the report of a run, and prints how it ended.
+
+    A run that the user interrupted before its first cell finished writes no
+    file.
+
+    Args:
+        args: The parsed options of bolis run.
+        plan: The plan that the run followed.
+        run: What the host holds about the run.
+        end: What the sweep left.
+    """
+    from bolis.console import (  # noqa: PLC0415
+        RunEnd,
+        printable,
+        result_lines,
+        stopped_lines,
+    )
+    from bolis.orchestrator import (  # noqa: PLC0415
+        Bench,
+        build_cells,
+        build_declared,
+        build_firmware,
+        build_nodes,
+        build_run,
+        build_setup,
+    )
+    from bolis.record import record_path, write_record  # noqa: PLC0415
+    from bolis.report import write_report  # noqa: PLC0415
+
+    if end.stopped_cell_id is not None and end.error is not None:
+        # The terminal counts the cells from 1.
+        print(
+            f"bolis: the run stopped in cell {end.stopped_cell_id + 1}, because "
+            f"{end.error}",
+            file=sys.stderr,
+        )
+    if end.is_interrupted and end.finished_count == 0:
+        print(
+            "Stopped by the user. No cell finished, so Bolis wrote no file.",
+            file=sys.stderr,
+        )
+        return
 
     bench = Bench(
-        country_code=sender.country_code,
+        country_code=run.sender.country_code,
         power_save=POWER_SAVE,
         declared_text=args.declared_text,
     )
     document = {
         "run": build_run(
-            run_id,
-            started_at=started_at,
-            ended_at=ended_at,
-            bolis_version=sender.bolis_version,
+            run.run_id,
+            started_at=run.started_at,
+            ended_at=run.ended_at,
+            bolis_version=run.sender.bolis_version,
             mode=args.mode,
             plan_name=args.plan,
             seed=plan.seed,
-            stopped_reason=stopped_reason,
+            stopped_reason=end.stopped_reason,
             pair_run_id=args.pair_run_id,
         ),
-        "firmware": build_firmware(sender),
-        "nodes": build_nodes(sender, receiver),
-        "setup": build_setup(plan, bench, sender.bluetooth_controller),
+        "firmware": build_firmware(run.sender),
+        "nodes": build_nodes(run.sender, run.receiver),
+        "setup": build_setup(plan, bench, run.sender.bluetooth_controller),
         "declared": build_declared(bench),
-        "cells": build_cells(entries),
+        "cells": build_cells(end.entries),
     }
-    path = write_record(document, args.out)
+    # The paths are absolute, so they work from another directory as well.
+    out = args.out.resolve()
+    record = write_record(document, out)
     # The report reads the record that the host just wrote, so a reader of one
     # holds the other beside it.
-    report = write_report(document, args.out)
+    report = write_report(document, out)
 
-    print(f"bolis wrote the run record {path}")
-    print(f"bolis wrote the report {report}")
-    if stopped_reason is not None:
-        print(f"The run stopped early. {stopped_reason}", file=sys.stderr)
-        return 1
-    return 0
+    pair_record = (
+        None if args.pair_run_id is None else record_path(out, args.pair_run_id)
+    )
+    run_end = RunEnd(
+        cell_count=len(plan.cells),
+        finished_count=end.finished_count,
+        duration_s=run.duration_s,
+        record=record,
+        report=report,
+        pair_record=(
+            pair_record if pair_record is not None and pair_record.exists() else None
+        ),
+    )
+    lines = (
+        result_lines(document, run_end)
+        if end.stopped_cell_id is None
+        else stopped_lines(run_end, end.stopped_cell_id if end.is_interrupted else None)
+    )
+    for line in lines:
+        print(printable(line))
 
 
 def _run_pair(parsed: argparse.Namespace) -> int:
@@ -845,7 +1048,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         0 on success. EXIT_PAIR_NOT_PASSED when bolis pair reads a pair that
-        does not pass. Another non-zero status when a command fails.
+        does not pass. EXIT_INTERRUPTED when Ctrl-C ended the command. Another
+        non-zero status when a command fails.
     """
     parser = build_parser()
     parsed = parser.parse_args(argv)
@@ -856,6 +1060,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     }
     try:
         return handlers[parsed.command](parsed)
+    except KeyboardInterrupt:
+        print("bolis: stopped by the user.", file=sys.stderr)
+        return EXIT_INTERRUPTED
     # The CLI entry point is the one place that catches a broad exception, so a
     # user sees one message instead of a traceback (coding-standard.md).
     except Exception as error:  # noqa: BLE001

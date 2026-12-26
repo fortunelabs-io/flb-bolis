@@ -14,6 +14,7 @@ import html
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -799,6 +800,74 @@ def _short_conditions(
     )
 
 
+class Finding(Enum):
+    """What the rule for moved loss states about one pass."""
+
+    MOVED = "moved"
+    NOT_MOVED = "not moved"
+    TOO_FEW_VISITS = "too few visits"
+    GRID = "grid"
+
+
+@dataclass(frozen=True)
+class PassResult:
+    """The result of one pass, which the report and the terminal both state.
+
+    Attributes:
+        interval: The baseline loss interval, or None for a pass with no valid
+            baseline cell.
+        finding: What the rule for moved loss states about the pass.
+        moved: The variables that moved loss, as `moved_loss` returns them. The
+            list is empty for every finding other than MOVED.
+    """
+
+    interval: BaselineInterval | None
+    finding: Finding
+    moved: list[dict[str, Any]]
+
+
+def pass_result(
+    cells: Sequence[Mapping[str, Any]],
+    baseline: Mapping[str, Any],
+    pass_name: str,
+    plan: str,
+) -> PassResult:
+    """Computes the result of one pass.
+
+    Args:
+        cells: The cells section of the record.
+        baseline: The baseline condition of the run.
+        pass_name: The pass, broadcast or unicast.
+        plan: The plan of the run, default or grid.
+
+    Returns:
+        The baseline loss interval and what the rule for moved loss states.
+    """
+    interval = baseline_interval(cells, baseline, pass_name)
+    if plan == GRID_PLAN:
+        return PassResult(interval, Finding.GRID, [])
+    if not any(
+        len(visits) >= VISITS_PER_CONDITION
+        for variable in VARIABLES
+        for visits in condition_visits(cells, baseline, pass_name, variable).values()
+    ):
+        return PassResult(interval, Finding.TOO_FEW_VISITS, [])
+    moved = moved_loss(cells, baseline, pass_name)
+    return PassResult(interval, Finding.MOVED if moved else Finding.NOT_MOVED, moved)
+
+
+def passes_of(cells: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Returns the passes that hold at least one valid cell, in their order.
+
+    Args:
+        cells: The cells section of the record.
+
+    Returns:
+        The names of the passes.
+    """
+    return [name for name in PASS_QUANTITY if _pass_cells(cells, name)]
+
+
 def _visits(
     visits: Sequence[Mapping[str, Any]], quantity: str, record_name: str
 ) -> str:
@@ -835,7 +904,8 @@ def _paragraph(
         The heading and the paragraphs of this pass.
     """
     quantity = PASS_QUANTITY[pass_name]
-    interval = baseline_interval(cells, baseline, pass_name)
+    result = pass_result(cells, baseline, pass_name, plan)
+    interval = result.interval
     lines = [f"<h3>The {_text(pass_name)} pass</h3>"]
     if interval is None:
         lines.append(
@@ -862,7 +932,7 @@ def _paragraph(
             f"drops {interval.dropped} of those cells at each end.</p>"
         )
 
-    if plan == GRID_PLAN:
+    if result.finding is Finding.GRID:
         lines.append(
             "<p>The grid plan visits each condition once, so this report names no "
             "variable.</p>"
@@ -870,19 +940,14 @@ def _paragraph(
         return "".join(lines)
 
     lines.append(_short_conditions(cells, baseline, pass_name))
-    if not any(
-        len(visits) >= VISITS_PER_CONDITION
-        for variable in VARIABLES
-        for visits in condition_visits(cells, baseline, pass_name, variable).values()
-    ):
+    if result.finding is Finding.TOO_FEW_VISITS:
         lines.append(
             f"<p>No condition holds {VISITS_PER_CONDITION} valid visits, so the rule "
             f"cannot name a variable on this pass.</p>"
         )
         return "".join(lines)
 
-    moved = moved_loss(cells, baseline, pass_name)
-    if not moved:
+    if result.finding is Finding.NOT_MOVED:
         lines.append("<p>No variable moved loss on this pass.</p>")
         return "".join(lines)
 
@@ -890,7 +955,7 @@ def _paragraph(
         f"<li>{_text(VARIABLE_TITLES[entry['variable']])}: "
         f"{_visits(entry['low'], quantity, record_name)}. "
         f"{_visits(entry['high'], quantity, record_name)}.</li>"
-        for entry in moved
+        for entry in result.moved
     )
     lines.append(f"<p>These variables moved loss on this pass.</p><ul>{items}</ul>")
     return "".join(lines)
@@ -1002,7 +1067,7 @@ def render(document: Mapping[str, Any], record_name: str) -> str:
     run = document["run"]
     setup = document["setup"]
     cells = document["cells"]
-    passes = [name for name in ("broadcast", "unicast") if _pass_cells(cells, name)]
+    passes = passes_of(cells)
 
     stopped = ""
     if run.get("status") != "complete":

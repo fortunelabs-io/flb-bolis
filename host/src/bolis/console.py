@@ -1,7 +1,7 @@
 """The terminal display of a run.
 
-Holds the text that `bolis run` writes before the sweep and during it. The
-display has three forms behind one interface:
+Holds the text that `bolis run` writes before the sweep, during it, and at its
+end. The display has three forms behind one interface:
 
 - The live form redraws one line, and it needs a terminal.
 - The plain form writes one complete line per cell, with no control character
@@ -15,6 +15,9 @@ runs that remain.
 
 The display counts the cells from 1, as `--print-plan` does. The run record
 counts them from 0.
+
+The text at the end states the result that `bolis.report` computes, so the
+terminal and the report of one run cannot disagree.
 """
 
 import contextlib
@@ -33,9 +36,20 @@ from rich.text import Text
 from bolis import BolisError
 from bolis.orchestrator import UNICAST
 from bolis.protocol import Hello
+from bolis.report import (
+    GRID_PLAN,
+    PASS_QUANTITY,
+    QUANTITY_TITLES,
+    Finding,
+    PassResult,
+    pass_result,
+    passes_of,
+    percent,
+)
 from bolis.sweep import (
     PASS_FIXED_S,
     POWER_DBM,
+    VISITS_PER_CONDITION,
     Cell,
     CellPlan,
     Variable,
@@ -65,6 +79,13 @@ _MIN_PER_H: Final = 60
 # The mark of a line that asks for attention. The text of the line states the
 # same without it, so the color of the line repeats the mark alone.
 _ATTENTION: Final = "! "
+
+# The name of each variable inside a sentence.
+_VARIABLE_NAMES: Final = {
+    "channel": "channel",
+    "power_set_value": "transmit power",
+    "payload_bytes": "payload size",
+}
 
 
 class Form(Enum):
@@ -175,6 +196,25 @@ def format_elapsed(elapsed_s: float) -> str:
     return f"{minutes}:{seconds:02}"
 
 
+def format_duration(duration_s: float) -> str:
+    """Formats a measured duration in words.
+
+    Args:
+        duration_s: The duration, 0 s or more.
+
+    Returns:
+        The duration, such as "13 min 36 s", with the hours in front from one
+        hour on.
+    """
+    minutes, seconds = divmod(round(duration_s), _S_PER_MIN)
+    hours, minutes = divmod(minutes, _MIN_PER_H)
+    if hours:
+        return f"{hours} h {minutes} min {seconds} s"
+    if minutes:
+        return f"{minutes} min {seconds} s"
+    return f"{seconds} s"
+
+
 def format_about(duration_s: float) -> str:
     """Formats an estimated duration without a precision that it does not have.
 
@@ -238,6 +278,7 @@ class Progress:
         self._started_at = clock()
         self._finished_s = 0.0
         self._pass_done_s = 0.0
+        self.pass_left_s = 0.0
         # The instant of the last reply of the cell that runs, or None between
         # two cells.
         self._reply_at: float | None = None
@@ -265,6 +306,7 @@ class Progress:
         """
         self.cell_id = cell_id
         self._pass_done_s = 0.0
+        self.pass_left_s = self._pass_s[cell_id] - PASS_FIXED_S
         self._reply_at = self._clock()
 
     def advance_pass(self, name: str, frames_sent: int | None) -> None:
@@ -280,9 +322,9 @@ class Progress:
             return
         share = min(frames_sent / self._plan.frames_per_cell, 1.0)
         pass_s = self._pass_s[self.cell_id]
-        self._pass_done_s = self._pass_names.index(name) * pass_s + share * (
-            pass_s - PASS_FIXED_S
-        )
+        frames_s = pass_s - PASS_FIXED_S
+        self._pass_done_s = self._pass_names.index(name) * pass_s + share * frames_s
+        self.pass_left_s = (1.0 - share) * frames_s
 
     def finish_cell(self) -> None:
         """Counts the whole cell as done."""
@@ -399,6 +441,179 @@ def live_line(progress: Progress, width: int) -> str:
     return next((form for form in forms if len(form) <= width), forms[-1])
 
 
+@dataclass(frozen=True)
+class RunEnd:
+    """What the terminal states after a sweep, beside the run record.
+
+    Attributes:
+        cell_count: The count of cells of the plan.
+        finished_count: The count of cells that ran every pass.
+        duration_s: The duration of the sweep, in seconds.
+        record: The file of the run record.
+        report: The file of the report.
+        pair_record: The record of the other run of the pair, or None when the
+            run names no other run or when the output directory does not hold
+            its record.
+    """
+
+    cell_count: int
+    finished_count: int
+    duration_s: float
+    record: Path
+    report: Path
+    pair_record: Path | None
+
+
+def result_lines(document: Mapping[str, Any], end: RunEnd) -> list[str]:
+    """Builds the lines that end a complete run.
+
+    Args:
+        document: The run record, as `write_record` wrote it.
+        end: What the terminal states beside the record.
+
+    Returns:
+        The lines, in their order.
+    """
+    cells = document["cells"]
+    passes = passes_of(cells)
+    lines = [
+        f"Sweep finished in {format_duration(end.duration_s)}. "
+        f"{_count_valid_cells(cells)} of {end.cell_count} cells are valid.",
+        "",
+    ]
+    if not passes:
+        lines += ["Result: none, because no cell is valid.", ""]
+    for name in passes:
+        result = pass_result(
+            cells, document["setup"]["baseline"], name, document["run"]["plan"]
+        )
+        if len(passes) > 1:
+            quantity = QUANTITY_TITLES[PASS_QUANTITY[name]]
+            lines.append(f"{name.capitalize()} pass, {quantity}")
+        lines += [f"Result: {_finding_text(result)}", *_result_rows(result), ""]
+    return [*lines, *_file_lines(end), "", *_next_lines(document["run"], end)]
+
+
+def stopped_lines(end: RunEnd, interrupted_cell_id: int | None) -> list[str]:
+    """Builds the lines that end a run that stopped before the end of its plan.
+
+    Args:
+        end: What the terminal states beside the record.
+        interrupted_cell_id: The cell in which the user stopped the run,
+            counting from 0, or None when an error stopped it.
+
+    Returns:
+        The lines, in their order.
+    """
+    stopped = (
+        ""
+        if interrupted_cell_id is None
+        else f"Stopped by the user in cell {interrupted_cell_id + 1}. "
+    )
+    return [
+        f"{stopped}{end.finished_count} of {end.cell_count} cells are saved.",
+        *_file_lines(end),
+        "This run is incomplete. Use a complete run for a verification pair.",
+    ]
+
+
+def _count_valid_cells(cells: Sequence[Mapping[str, Any]]) -> int:
+    """Counts the cells whose every pass is valid."""
+    # The last attempt of a pass is the one that stands.
+    standing = {(entry["cell_id"], entry["pass"]): entry["valid"] for entry in cells}
+    invalid = {cell_id for (cell_id, _name), valid in standing.items() if not valid}
+    return len({cell_id for cell_id, _name in standing} - invalid)
+
+
+def _finding_text(result: PassResult) -> str:
+    """States in one sentence which variables moved loss on one pass."""
+    if result.finding is Finding.GRID:
+        return "none, because the grid plan visits each condition once."
+    if result.finding is Finding.TOO_FEW_VISITS:
+        return f"none, because no condition holds {VISITS_PER_CONDITION} valid visits."
+    if result.finding is Finding.NOT_MOVED:
+        return "no variable moved loss."
+    names = [_VARIABLE_NAMES[entry["variable"]] for entry in result.moved]
+    return f"{_join(names)} moved loss."
+
+
+def _join(names: Sequence[str]) -> str:
+    """Joins one, two, or three names into one phrase."""
+    if len(names) <= 2:  # noqa: PLR2004
+        return " and ".join(names)
+    return f"{', '.join(names[:-1])}, and {names[-1]}"
+
+
+def _result_rows(result: PassResult) -> list[str]:
+    """Builds the numbers below the result of one pass, in aligned columns."""
+    lines = []
+    if result.finding is Finding.NOT_MOVED:
+        lines = [
+            "  No two conditions of one variable stayed apart in all "
+            f"{VISITS_PER_CONDITION} visits by more",
+            "  than the drift band.",
+        ]
+    rows = []
+    for entry in result.moved:
+        for side in ("high", "low"):
+            ratios = [visit["ratio"] for visit in entry[side]]
+            condition = _format_value(entry["variable"], int(entry[side][0]["x"]))
+            rows.append((f"Loss at {condition}", _format_range(ratios)))
+    interval = result.interval
+    if interval is None:
+        rows.append(("Baseline loss interval", "none, because no baseline is valid"))
+    else:
+        rows += [
+            ("Baseline loss interval", _format_range([interval.low, interval.high])),
+            ("Drift band", f"{percent(interval.width)} [derived]"),
+        ]
+    width = max(len(name) for name, _value in rows)
+    return [*lines, *(f"  {name:<{width}}  {value}" for name, value in rows)]
+
+
+def _format_range(ratios: Sequence[float]) -> str:
+    """Formats the lowest and the highest of some loss ratios, in percent."""
+    return f"{percent(min(ratios))} to {percent(max(ratios))} [derived]"
+
+
+def _format_value(variable: str, value: int) -> str:
+    """Formats the value of one variable with its unit."""
+    if variable == "power_set_value":
+        return format_power(value)
+    return f"channel {value}" if variable == "channel" else f"{value} bytes"
+
+
+def _file_lines(end: RunEnd) -> list[str]:
+    """Builds the lines that name the two files of a run."""
+    return [f"Report  {end.report}", f"Record  {end.record}"]
+
+
+def _next_lines(run: Mapping[str, Any], end: RunEnd) -> list[str]:
+    """Builds the lines that state the next step after a complete run.
+
+    `bolis pair` judges two broadcast runs of the default plan that name each
+    other, so the step to a pair appears for such a run alone.
+    """
+    if run["plan"] == GRID_PLAN or run["mode"] == UNICAST:
+        return ["Next: open the report."]
+    pair_run_id = run["verification_pair_run_id"]
+    if pair_run_id is None:
+        return [
+            "Next: open the report. To check that a result repeats, make two runs that",
+            "name each other with --run-id and --pair, on two days (UTC).",
+        ]
+    if end.pair_record is not None:
+        return [
+            "Next: open the report. Then judge the pair:",
+            f"  bolis pair {end.record} {end.pair_record}",
+        ]
+    return [
+        f"Next: open the report. The pair also needs run {pair_run_id}. If it did not",
+        "run yet, place both boards again and start it on a later day (UTC) with",
+        f"--run-id {pair_run_id} --pair {run['run_id']}.",
+    ]
+
+
 class RunDisplay:
     """The plain form of the display, and the base of the other two.
 
@@ -431,6 +646,28 @@ class RunDisplay:
 
     def close(self) -> None:
         """Ends the display. It never raises, because the record comes next."""
+
+    def state_stopping(self) -> None:
+        """Answers the first Ctrl-C of a sweep. It never raises."""
+        self._write_safely(
+            "Stopping. Bolis saves the finished cells. Press Ctrl-C again to exit now."
+        )
+
+    def state_waiting(self) -> None:
+        """States that Bolis waits for the pass that the sender still runs.
+
+        It never raises.
+        """
+        progress = self._progress
+        self._write_safely(
+            f"The sender ends cell {progress.cell_id + 1} in "
+            f"{format_about(progress.pass_left_s)}. Bolis waits, so the next run can "
+            "start."
+        )
+
+    def state_ready(self) -> None:
+        """States that the wait for the sender ended. It never raises."""
+        self._write_safely("Both boards are ready for the next run.")
 
     def cell_started(self, cell_id: int) -> None:
         """Moves the display to a cell.
@@ -496,12 +733,19 @@ class RunDisplay:
             error: What the event raised.
         """
         self.close()
+        self._write_safely(
+            f"{_ATTENTION}The progress display stopped ({error!r}). The sweep goes on."
+        )
+
+    def _write_safely(self, line: str) -> None:
+        """Writes one complete line, and drops it when the stream fails.
+
+        Args:
+            line: The line, without a line ending.
+        """
         # The stream itself can be what failed, and the run needs no display.
         with contextlib.suppress(Exception):
-            self._write(
-                f"{_ATTENTION}The progress display stopped ({error!r}). The sweep "
-                "goes on."
-            )
+            self._write(line)
 
     def _write_cell(self, valid: bool) -> None:
         """Writes the line of a finished cell.
