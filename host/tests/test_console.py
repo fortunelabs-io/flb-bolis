@@ -869,7 +869,9 @@ Run "bolis <command> --help" for every option.
 """
 
 # One line of the logo that holds no other text.
-LOGO_LINE = "|____/ \\___/|_____|___|____/"
+LOGO_LINE = "/_____/\\____/_____/___//____/"
+# Bold navy blue, as a terminal with 24-bit color takes it.
+NAVY_BLUE = "\x1b[1;38;2;0;0;128m"
 
 
 @pytest.mark.parametrize(
@@ -889,13 +891,14 @@ def test_the_start_text_stands_alone_without_a_terminal(
 def test_the_start_shows_the_logo_on_a_terminal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The logo is blue, its origin is white, and NO_COLOR removes both colors."""
+    """The logo is navy blue, its origin is white, and NO_COLOR removes both colors."""
     monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.setenv("COLORTERM", "truecolor")
     monkeypatch.delenv("NO_COLOR", raising=False)
     stream = Terminal(is_terminal=True)
     show_start(stream, {"TERM": "xterm-256color"})
     text = stream.getvalue()
-    assert f"\x1b[1;94m{LOGO_LINE}" in text.replace("\x1b[1m\x1b[94m", "\x1b[1;94m")
+    assert f"{NAVY_BLUE}{LOGO_LINE}" in text
     assert "by-Fortunelabs" in text
     assert text.endswith(START)
 
@@ -903,7 +906,7 @@ def test_the_start_shows_the_logo_on_a_terminal(
     stream = Terminal(is_terminal=True)
     show_start(stream, {"TERM": "xterm-256color"})
     assert LOGO_LINE in stream.getvalue()
-    assert "\x1b[1;94m" not in stream.getvalue()
+    assert NAVY_BLUE not in stream.getvalue()
 
 
 def usb_ports(count: int) -> list[UsbPort]:

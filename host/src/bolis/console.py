@@ -90,13 +90,17 @@ _VARIABLE_NAMES: Final = {
 }
 
 
+# The letters slant in their shape, because a terminal without an italic font
+# ignores the italic style.
 _LOGO: Final = r"""
- ____   ___  _     ___ ____
-| __ ) / _ \| |   |_ _/ ___|
-|  _ \| | | | |    | |\___ \
-| |_) | |_| | |___ | | ___) |
-|____/ \___/|_____|___|____/
+    ____  ____  __    _________
+   / __ )/ __ \/ /   /  _/ ___/
+  / __  / / / / /    / / \__ \
+ / /_/ / /_/ / /____/ / ___/ /
+/_____/\____/_____/___//____/
 """.strip("\n")
+# Navy blue.
+_LOGO_COLOR: Final = "#000080"
 _LOGO_ORIGIN: Final = "by-Fortunelabs"
 
 _START: Final = """
@@ -402,7 +406,7 @@ def show_start(stream: TextIO, environ: Mapping[str, str]) -> None:
     if stream.isatty() and environ.get("TERM") != "dumb":
         # rich reads NO_COLOR itself.
         console = Console(file=stream, highlight=False)
-        console.print(Text(_LOGO, style="bold bright_blue"), no_wrap=True)
+        console.print(Text(_LOGO, style=f"bold {_LOGO_COLOR}"), no_wrap=True)
         console.print(Text(_LOGO_ORIGIN, style="bold white"))
         console.print()
     print(_START, file=stream)
