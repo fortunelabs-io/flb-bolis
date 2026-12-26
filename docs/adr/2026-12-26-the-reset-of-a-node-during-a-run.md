@@ -1,7 +1,7 @@
 # The reset of a node during a run
 
 Date: 2026-12-26
-Status: Proposed
+Status: Accepted
 
 ## Context
 
