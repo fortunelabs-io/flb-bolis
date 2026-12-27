@@ -5,13 +5,14 @@ import itertools
 import json
 import re
 import signal
+import sys
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
 from examples import EXPECTED_BINS, RSSI_KEYS
-from test_console import BAR, screen_of
+from test_console import BAR, COLOR, Terminal, colored_parts, screen_of
 
 import bolis.cli
 import bolis.console
@@ -735,7 +736,7 @@ def test_a_run_that_loses_a_node_keeps_the_cells_that_ran(
     assert status == 1
     captured = capsys.readouterr()
     assert (
-        "bolis: the run stopped in cell 3, because the node refused the channel"
+        "Failed: the run stopped in cell 3, because the node refused the channel"
     ) in captured.err
     assert "2 of 108 cells are saved." in captured.out
     assert "This run is incomplete." in captured.out
@@ -757,7 +758,7 @@ def test_a_pass_that_falls_silent_twice_stops_the_run(
 
     assert status == 1
     captured = capsys.readouterr()
-    assert "bolis: the run stopped in cell 3, because the pass" in captured.err
+    assert "Failed: the run stopped in cell 3, because the pass" in captured.err
     assert "2 of 108 cells are saved." in captured.out
     document = json.loads(
         next(iter(sorted(tmp_path.glob("*.json")))).read_text(encoding="utf-8")
@@ -918,7 +919,7 @@ def test_a_faulty_reply_keeps_the_finished_cells(
 
     captured = capsys.readouterr()
     assert captured.out.startswith("2 of 108 cells are saved.\n")
-    assert f"bolis: the run stopped in cell 3, because {reason}" in captured.err
+    assert f"Failed: the run stopped in cell 3, because {reason}" in captured.err
 
 
 def test_a_run_notes_an_empty_declared_section(
@@ -1045,12 +1046,69 @@ def test_the_live_lines_disappear_at_the_end_and_after_a_ctrl_c(
 
         output = capsys.readouterr().err
         assert "Sweeping  cell " in output
-        assert BAR.search(output) is not None
+        assert BAR.search(COLOR.sub("", output)) is not None
         screen = "\n".join(screen_of(output))
         assert "Do not move the boards during the sweep." in screen
         assert "Sweeping" not in screen
         assert BAR.search(screen) is None
         assert ("Stopping." in screen) == (status == INTERRUPTED)
+
+
+@pytest.mark.parametrize(
+    ("script", "stream", "color", "start"),
+    [
+        ({}, "stdout", "32", "Success: the sweep finished in "),
+        ({"refuse_cell_from": 2}, "stderr", "31", "Failed: the run stopped in cell 3"),
+        ({"interrupted_go": 41}, "stdout", "33", "Stopped by the user in cell 41."),
+        ({"interrupted_go": 1}, "stderr", "33", "Stopped by the user. No cell "),
+    ],
+)
+@pytest.mark.parametrize("is_plain", [False, True])
+def test_the_end_of_a_run_states_and_colors_its_outcome(  # noqa: PLR0913, PLR0917
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    script: dict[str, int],
+    stream: str,
+    color: str,
+    start: str,
+    *,
+    is_plain: bool,
+) -> None:
+    """The words state the outcome, and a terminal repeats it in a color."""
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    terminals = {name: Terminal(is_terminal=True) for name in ("stdout", "stderr")}
+    for name, terminal in terminals.items():
+        monkeypatch.setattr(sys, name, terminal)
+    attach_fake_nodes(monkeypatch, **script)
+    options = ["--plain"] if is_plain else []
+
+    main(["run", *PORTS, "--out", str(tmp_path), *options])
+
+    output = terminals[stream].getvalue()
+    assert start in output
+    if is_plain:
+        assert "\x1b" not in "".join(each.getvalue() for each in terminals.values())
+        return
+    (part,) = [text for code, text in colored_parts(output) if start in text]
+    assert (color, part) in colored_parts(output)
+    if stream == "stdout":
+        # No other line of the result has a color.
+        assert len(colored_parts(output)) == 1
+
+
+def test_an_error_is_red_on_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first line states what failed, and the lines below it have no color."""
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    terminal = Terminal(is_terminal=True)
+    monkeypatch.setattr(sys, "stderr", terminal)
+
+    assert main(["run", PORTS[0], PORTS[0]]) != 0
+
+    ((code, text),) = colored_parts(terminal.getvalue())
+    assert code == "31"
+    assert text.startswith("bolis: ")
 
 
 def test_a_second_ctrl_c_ends_the_wait_and_keeps_the_files(
@@ -1617,7 +1675,7 @@ def test_a_lost_cable_keeps_the_finished_cells(
     captured = capsys.readouterr()
     assert captured.out.startswith("5 of 108 cells are saved.\n")
     assert captured.err.splitlines() == [
-        "bolis: the run stopped in cell 6, because the host lost the serial port of "
+        "Failed: the run stopped in cell 6, because the host lost the serial port of "
         "a board.",
         f"Check the USB cable of the board on {PORTS[0]}, and run the command again.",
         "The system reported: device disconnected",

@@ -547,12 +547,16 @@ def _state_missing_ports(parsed: argparse.Namespace) -> int:
     return EXIT_USAGE
 
 
-def _print_lines(lines: Sequence[str]) -> None:
-    """Writes lines to stderr, without the control characters of a device."""
-    from bolis.console import printable  # noqa: PLC0415
+def _print_lines(lines: Sequence[str], *, plain: bool = False) -> None:
+    """Writes lines to stderr, without the control characters of a device.
 
-    for line in lines:
-        print(printable(line), file=sys.stderr)
+    Args:
+        lines: The lines, without a line ending.
+        plain: Whether the user passed --plain, which turns the color off.
+    """
+    from bolis.console import show_end  # noqa: PLC0415
+
+    show_end(lines, sys.stderr, os.environ, plain=plain)
 
 
 def _parse_flash_args(parsed: argparse.Namespace) -> FlashArgs:
@@ -906,7 +910,9 @@ def _run_run(parsed: argparse.Namespace) -> int:
         return _run_on_nodes(args, plan, run_id)
     except KeyboardInterrupt:
         if not parsed.record.exists():
-            print("Stopped by the user. Bolis wrote no file.", file=sys.stderr)
+            _print_lines(
+                ["Stopped by the user. Bolis wrote no file."], plain=args.plain
+            )
         return EXIT_INTERRUPTED
 
 
@@ -1094,8 +1100,8 @@ def _save_run(args: RunArgs, plan: CellPlan, run: BenchRun, end: SweepEnd) -> No
     """
     from bolis.console import (  # noqa: PLC0415
         RunEnd,
-        printable,
         result_lines,
+        show_end,
         stopped_lines,
     )
     from bolis.orchestrator import (  # noqa: PLC0415
@@ -1112,15 +1118,17 @@ def _save_run(args: RunArgs, plan: CellPlan, run: BenchRun, end: SweepEnd) -> No
 
     if end.stopped_cell_id is not None and end.error is not None:
         # The terminal counts the cells from 1.
-        print(
-            f"bolis: the run stopped in cell {end.stopped_cell_id + 1}, because "
-            f"{end.error.message}",
-            file=sys.stderr,
+        _print_lines(
+            [
+                f"Failed: the run stopped in cell {end.stopped_cell_id + 1}, because "
+                f"{end.error.message}"
+            ],
+            plain=args.plain,
         )
     if end.is_interrupted and end.finished_count == 0:
-        print(
-            "Stopped by the user. No cell finished, so Bolis wrote no file.",
-            file=sys.stderr,
+        _print_lines(
+            ["Stopped by the user. No cell finished, so Bolis wrote no file."],
+            plain=args.plain,
         )
         return
 
@@ -1172,8 +1180,7 @@ def _save_run(args: RunArgs, plan: CellPlan, run: BenchRun, end: SweepEnd) -> No
         if end.stopped_cell_id is None
         else stopped_lines(run_end, end.stopped_cell_id if end.is_interrupted else None)
     )
-    for line in lines:
-        print(printable(line))
+    show_end(lines, sys.stdout, os.environ, plain=args.plain)
     if end.error is not None:
         # The files stand above, so what to do next comes after them, and the
         # text of the system comes last.
@@ -1210,9 +1217,13 @@ def _state_error(parsed: argparse.Namespace, error: Exception) -> int:
     from bolis.console import error_lines  # noqa: PLC0415
     from bolis.transport import BolisPortError, list_usb_ports  # noqa: PLC0415
 
+    # Only bolis run has the option.
+    plain = bool(getattr(parsed, "plain", False))
     if isinstance(error, BolisValidationError):
         # Nothing started, so the lines state no data.
-        _print_lines([f"bolis: {error}", help_hint(f"bolis {parsed.command}")])
+        _print_lines(
+            [f"bolis: {error}", help_hint(f"bolis {parsed.command}")], plain=plain
+        )
         return EXIT_USAGE
 
     if not isinstance(error, BolisError):
@@ -1229,7 +1240,7 @@ def _state_error(parsed: argparse.Namespace, error: Exception) -> int:
             else "Bolis wrote no file."
         )
     ports = list_usb_ports() if isinstance(error, BolisPortError) else None
-    _print_lines(error_lines(error, ports))
+    _print_lines(error_lines(error, ports), plain=plain)
     return 1
 
 
@@ -1261,7 +1272,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return handlers[parsed.command](parsed)
     except KeyboardInterrupt:
-        print("bolis: stopped by the user.", file=sys.stderr)
+        plain = bool(getattr(parsed, "plain", False))
+        _print_lines(["bolis: stopped by the user."], plain=plain)
         return EXIT_INTERRUPTED
     # The CLI entry point is the one place that catches a broad exception, so a
     # user sees one message instead of a traceback (coding-standard.md).
