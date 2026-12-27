@@ -39,9 +39,14 @@ Every pass was valid on its first attempt. The time is the start of the pass in 
 | 40 cm `[declared]` | 1 | 8 `[configured]` | 2026-12-27T10:08:45Z | 2000 `[measured]` | 1986 `[measured]` | 0.0070 `[derived]` | -50.1 dBm `[measured]` |
 | 40 cm `[declared]` | 1 | 44 `[configured]` | 2026-12-27T10:08:49Z | 2000 `[measured]` | 2000 `[measured]` | 0.0000 `[derived]` | -42.4 dBm `[measured]` |
 | 40 cm `[declared]` | 1 | 80 `[configured]` | 2026-12-27T10:08:54Z | 2000 `[measured]` | 2000 `[measured]` | 0.0000 `[derived]` | -30.0 dBm `[measured]` |
+| 80 cm `[declared]` | 1 | 8 `[configured]` | 2026-12-27T10:11:55Z | 2000 `[measured]` | 1661 `[measured]` | 0.1695 `[derived]` | -58.9 dBm `[measured]` |
+| 80 cm `[declared]` | 1 | 44 `[configured]` | 2026-12-27T10:12:01Z | 2000 `[measured]` | 1949 `[measured]` | 0.0255 `[derived]` | -48.6 dBm `[measured]` |
+| 80 cm `[declared]` | 1 | 80 `[configured]` | 2026-12-27T10:12:06Z | 2000 `[measured]` | 1988 `[measured]` | 0.0060 `[derived]` | -39.7 dBm `[measured]` |
 
 **20 cm does not qualify.** The pass at the power set value of 8 lost less than 0.05 `[proposal]`. Both nodes were moved before round 2, so this distance has one round.
 
 **40 cm does not qualify.** The pass at the power set value of 8 lost less than 0.05 `[proposal]`. The pilot stopped after round 1 under the early stop.
+
+**80 cm does not qualify.** The pass at the power set value of 8 met its limit. The pass at the power set value of 80 lost more than 0.001 `[proposal]`. The pilot stopped after round 1 under the early stop.
 
 The mean RSSI was higher at 40 cm than at 20 cm at each of the three power set values. The larger distance therefore did not give the weaker signal in these two placements. This file names no cause.
