@@ -5,7 +5,8 @@ the form of every error. It also holds the text that `bolis run` writes before
 the sweep, during it, and at its end. The display of the sweep has three forms
 behind one interface:
 
-- The live form redraws one line, and it needs a terminal.
+- The live form redraws one line and a progress bar below it, and it needs a
+  terminal.
 - The plain form writes one complete line per cell, with no control character
   and no redraw, for a pipe, a log, or a screen reader.
 - The quiet form writes nothing.
@@ -64,8 +65,11 @@ from bolis.transport import BolisNodeResetError, UsbPort
 # timeout of the transport still decides the pass.
 STALL_S: Final = 2.0  # [proposal]
 
-# The redraws of the live line, per second.
+# The redraws of the live lines, per second.
 REDRAWS_PER_S: Final = 4  # [proposal]
+
+# The positions of the progress bar between its brackets.
+BAR_POSITIONS: Final = 30  # [proposal]
 
 # The weight of the model against the measured pace, in seconds. The first
 # cells of a run state little about its pace, so the estimate starts at the
@@ -541,26 +545,70 @@ def _node_line(role: str, port: str, hello: Hello) -> str:
     )
 
 
-def live_line(progress: Progress, width: int) -> str:
-    """Builds the live line, in the widest form that the terminal holds.
+def live_lines(progress: Progress, width: int) -> list[str]:
+    """Builds the live line and the progress bar below it.
 
-    A narrow terminal drops the condition first, then the elapsed time.
+    A terminal that is too narrow for the bar shows no bar.
 
     Args:
         progress: How far the run reached.
         width: The width of the terminal, in columns.
 
     Returns:
+        The live line, and the bar when the terminal holds it.
+    """
+    # The sweep moves the progress while the redraw thread reads it. One read
+    # serves both lines, so they state the same percentage.
+    percent_done = progress.percent_done
+    lines = [_live_line(progress, percent_done, width)]
+    bar = progress_bar(percent_done)
+    if len(bar) <= width:
+        lines.append(bar)
+    return lines
+
+
+def progress_bar(percent_done: int) -> str:
+    """Draws a percentage as a bar.
+
+    The bar rounds down, so it is full only at 100 percent.
+
+    Args:
+        percent_done: The share that is done, 0 to 100.
+
+    Returns:
+        The bar, with "#" for the finished part and "-" for the rest.
+    """
+    finished = BAR_POSITIONS * percent_done // 100
+    return f"[{'#' * finished}{'-' * (BAR_POSITIONS - finished)}]"
+
+
+def _live_line(progress: Progress, percent_done: int, width: int) -> str:
+    """Builds the live line, in the widest form that the terminal holds.
+
+    A narrow terminal drops the condition first, then the elapsed time. Each
+    form that fits beside the bar states the percentage, so the bar is never
+    the only place that states the progress.
+
+    Args:
+        progress: How far the run reached.
+        percent_done: The percentage that the bar shows, 0 to 100.
+        width: The width of the terminal, in columns.
+
+    Returns:
         One line. A terminal below the narrowest form cuts it.
     """
     head = (
-        f"Sweeping  cell {progress.cell_id + 1}/{progress.cell_count}  "
-        f"{progress.percent_done}%"
+        f"Sweeping  cell {progress.cell_id + 1}/{progress.cell_count}  {percent_done}%"
     )
     elapsed = f"{format_elapsed(progress.elapsed_s)} elapsed"
     if progress.is_stalled:
-        waiting = f"{head}  waiting for the sender"
-        forms = [f"{waiting}  {elapsed}", waiting, "waiting for the sender"]
+        waiting = "waiting for the sender"
+        forms = [
+            f"{head}  {waiting}  {elapsed}",
+            f"{head}  {waiting}",
+            f"{percent_done}%  {waiting}",
+            waiting,
+        ]
     else:
         left = f"{format_about(progress.left_s)} left"
         forms = [
@@ -941,15 +989,16 @@ class QuietDisplay(RunDisplay):
 
 
 class LiveDisplay(RunDisplay):
-    """The live form, which redraws one line below the lines that stay.
+    """The live form, which redraws two lines below the lines that stay.
 
-    A thread of rich redraws the line, so the elapsed time and a stall appear
-    while the host waits for a reply. The thread only reads the progress, and
-    the next redraw corrects a line that it built between two changes.
+    The live line stands above the progress bar. A thread of rich redraws both,
+    so the elapsed time and a stall appear while the host waits for a reply. The
+    thread only reads the progress, and the next redraw corrects a line that it
+    built between two changes.
     """
 
     def __init__(self, progress: Progress, stream: TextIO) -> None:
-        """Binds the live line to one run and one terminal.
+        """Binds the live lines to one run and one terminal.
 
         Args:
             progress: How far the run reached.
@@ -969,21 +1018,21 @@ class LiveDisplay(RunDisplay):
         )
 
     def start(self) -> None:
-        """Starts the elapsed time and the live line."""
+        """Starts the elapsed time and the live lines."""
         super().start()
         self._live.start()
 
     def close(self) -> None:
-        """Clears the live line. It never raises, because the record comes next."""
+        """Clears the live lines. It never raises, because the record comes next."""
         # A terminal that is gone cannot take the last redraw, and the host
         # still writes the record of the cells that ran.
         with contextlib.suppress(Exception):
             self._live.stop()
 
     def _render(self) -> Text:
-        """Builds the live line for one redraw."""
+        """Builds the live line and the bar for one redraw."""
         return Text(
-            live_line(self._progress, self._console.width),
+            "\n".join(live_lines(self._progress, self._console.width)),
             no_wrap=True,
             overflow="crop",
         )
@@ -996,7 +1045,7 @@ class LiveDisplay(RunDisplay):
         """
 
     def _write(self, line: str) -> None:
-        """Writes one line that stays, above the live line.
+        """Writes one line that stays, above the live lines.
 
         Args:
             line: The line, without a line ending.

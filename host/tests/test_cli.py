@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from examples import EXPECTED_BINS, RSSI_KEYS
+from test_console import BAR, screen_of
 
 import bolis.cli
 import bolis.console
@@ -1021,6 +1022,35 @@ def test_ctrl_c_in_a_sweep_saves_every_finished_cell(
     waiting = captured.err.index("The sender ends cell 41 in about ")
     ready = captured.err.index("Both boards are ready for the next run.")
     assert stopping < waiting < ready
+
+
+def test_the_live_lines_disappear_at_the_end_and_after_a_ctrl_c(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    """Neither the live line nor the bar stays on the terminal."""
+    build = bolis.console.build_display
+    monkeypatch.setattr(
+        bolis.console,
+        "build_display",
+        lambda _form, *rest: build(Form.LIVE, *rest),
+    )
+    for interrupted_go, status in ((-1, 0), (41, INTERRUPTED)):
+        out = tmp_path / str(status)
+        out.mkdir()
+        with monkeypatch.context() as patcher:
+            attach_fake_nodes(patcher, interrupted_go=interrupted_go)
+            assert main(["run", *PORTS, "--out", str(out)]) == status
+
+        output = capsys.readouterr().err
+        assert "Sweeping  cell " in output
+        assert BAR.search(output) is not None
+        screen = "\n".join(screen_of(output))
+        assert "Do not move the boards during the sweep." in screen
+        assert "Sweeping" not in screen
+        assert BAR.search(screen) is None
+        assert ("Stopping." in screen) == (status == INTERRUPTED)
 
 
 def test_a_second_ctrl_c_ends_the_wait_and_keeps_the_files(
