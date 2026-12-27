@@ -78,7 +78,7 @@ A user who needs a specific ESP-IDF version or sdkconfig replaces step 3 with a 
 
 | Form | Applies | Output during the sweep |
 |---|---|---|
-| Live | On a terminal | One line that redraws. It states the cell, the percentage, the condition, the elapsed time, and the time left |
+| Live | On a terminal | Two lines that redraw. The live line states the cell, the percentage, the condition, the elapsed time, and the time left. The progress bar below it shows the same percentage |
 | Plain | With `--plain`, on a stream that is not a terminal, or when `TERM` is `dumb` | One complete line per cell, with no control character |
 | Quiet | With `--quiet` | Nothing. The command prints the result and the errors alone |
 
@@ -86,7 +86,9 @@ The display goes to stderr, and the result goes to stdout. A retried pass, an in
 
 The percentage and the time left follow the expected duration of each cell. That duration is the airtime of section 6 and a fixed time of 1.8 s per pass `[proposal]`. The time left also follows the measured pace of the run. If the sender writes nothing for 2 s `[proposal]`, the live line states that the host waits for it. The liveness timeout of section 5.2 still decides the pass.
 
-The orchestrator reports the events of a run to an observer, and the display is that observer. It sends no command to a node. If an event raises inside the display, the display turns off and the sweep continues. `rich` draws the live line. The host package names it as a direct dependency, and `esptool` already installs it.
+The progress bar has 30 positions `[proposal]` and rounds down, so it is full only at 100%. It has its own line, because the live line takes up to 80 columns. A terminal that is too narrow for the bar shows no bar. The live line states the percentage at every width that holds the bar, so the bar is never the only place that states the progress. Both lines disappear when the sweep ends or stops.
+
+The orchestrator reports the events of a run to an observer, and the display is that observer. It sends no command to a node. If an event raises inside the display, the display turns off and the sweep continues. `rich` draws the live line and the bar. The host package names it as a direct dependency, and `esptool` already installs it.
 
 **The end of a run.** A complete run states the duration of the sweep, the count of valid cells, the result of each pass, the path of the report, the path of the run record, and the next step. The result names each variable that moved loss, and it states the baseline loss interval and the drift band. `pass_result` of the report builder computes the result, and the report calls the same function, so the terminal and the report of one run cannot disagree. The terminal states loss in percent with the label `[derived]`, and the run record keeps the ratio.
 

@@ -22,6 +22,7 @@ from test_report import cell as cell_entry
 
 from bolis import BolisError
 from bolis.console import (
+    BAR_POSITIONS,
     STALL_S,
     Form,
     LiveDisplay,
@@ -39,9 +40,10 @@ from bolis.console import (
     format_elapsed,
     format_power,
     header_lines,
-    live_line,
+    live_lines,
     missing_ports_lines,
     printable,
+    progress_bar,
     result_lines,
     show_start,
     stopped_lines,
@@ -89,6 +91,11 @@ HELLO = Hello(
 # A control character other than the line ending.
 CONTROL = re.compile(r"[\x00-\x09\x0b-\x1f\x7f]")
 COLOR = re.compile(r"\x1b\[[0-9;]*3[0-7][0-9;]*m")
+# One control sequence of a terminal, one control character, or plain text.
+TERMINAL_PART = re.compile(r"\x1b\[([?0-9;]*)([A-Za-z])|([\r\n])|([^\x1b\r\n]+)")
+BAR = re.compile(rf"\[[#-]{{{BAR_POSITIONS}}}\]")
+# The bar and its two brackets.
+BAR_COLUMNS = BAR_POSITIONS + 2
 
 
 class FakeClock:
@@ -114,6 +121,45 @@ class Terminal(io.StringIO):
     def isatty(self) -> bool:
         """Returns whether the buffer stands for a terminal."""
         return self._is_terminal
+
+
+def screen_of(output: str) -> list[str]:
+    """Returns the lines that a terminal shows after it took an output.
+
+    It follows the sequences that the live form writes. Any other sequence
+    fails the case, because the screen would then be wrong without a sign.
+    """
+    rows = [""]
+    row = column = 0
+    end = 0
+    for part in TERMINAL_PART.finditer(output):
+        assert part.start() == end, repr(output[end : part.start()])
+        end = part.end()
+        argument, command, control, text = part.groups()
+        if text is not None:
+            line = rows[row].ljust(column)
+            rows[row] = line[:column] + text + line[column + len(text) :]
+            column += len(text)
+        elif control == "\r":
+            column = 0
+        elif control == "\n":
+            row, column = row + 1, 0
+            if row == len(rows):
+                rows.append("")
+        elif command == "K" and argument == "2":
+            rows[row] = ""
+        elif command == "A":
+            row = max(0, row - int(argument or 1))
+        else:
+            # A color, or the cursor that hides and appears.
+            assert command in "mhl", part.group()
+    assert end == len(output), repr(output[end:])
+    return [line.rstrip() for line in rows if line.strip()]
+
+
+def first_line(progress: Progress, width: int) -> str:
+    """Returns the live line, which stands above the bar."""
+    return live_lines(progress, width)[0]
 
 
 def plan() -> CellPlan:
@@ -297,7 +343,7 @@ def test_the_live_line_reads_as_the_specification_states() -> None:
         progress.finish_cell()
     progress.start_cell(41)
 
-    line = live_line(progress, TERMINAL_COLUMNS)
+    line = first_line(progress, TERMINAL_COLUMNS)
 
     assert re.fullmatch(
         r"Sweeping  cell 42/108  \d+%  \S.*\S  \d+:\d\d elapsed, about \d+ min left",
@@ -316,7 +362,7 @@ def test_every_live_line_of_the_default_plan_keeps_its_condition_in_80_columns()
     progress.start()
     for cell_id, cell in enumerate(cells.cells):
         progress.start_cell(cell_id)
-        line = live_line(progress, TERMINAL_COLUMNS)
+        line = first_line(progress, TERMINAL_COLUMNS)
         assert len(line) <= TERMINAL_COLUMNS
         assert format_condition(cell) in line
         clock.now_s += expected_pass_s(cell, cells)
@@ -328,10 +374,10 @@ def test_a_narrow_terminal_drops_the_condition_and_then_the_elapsed_time() -> No
     progress = Progress(plan(), BROADCAST, FakeClock())
     progress.start_cell(0)
     condition = format_condition(plan().cells[0])
-    widest = live_line(progress, TERMINAL_COLUMNS)
+    widest = first_line(progress, TERMINAL_COLUMNS)
 
-    middle = live_line(progress, len(widest) - 1)
-    narrow = live_line(progress, len(middle) - 1)
+    middle = first_line(progress, len(widest) - 1)
+    narrow = first_line(progress, len(middle) - 1)
 
     assert condition not in middle
     assert "elapsed" in middle
@@ -345,7 +391,7 @@ def test_a_line_of_the_grid_fits_80_columns() -> None:
     progress = Progress(cells, BROADCAST, FakeClock())
     progress.start_cell(len(cells.cells) - 1)
 
-    line = live_line(progress, TERMINAL_COLUMNS)
+    line = first_line(progress, TERMINAL_COLUMNS)
 
     assert len(line) <= TERMINAL_COLUMNS
     assert "elapsed" in line
@@ -357,19 +403,75 @@ def test_a_silent_sender_shows_on_the_live_line() -> None:
     progress = Progress(plan(), BROADCAST, clock)
     progress.start_cell(0)
     clock.now_s += STALL_S - 0.1
-    assert "waiting" not in live_line(progress, TERMINAL_COLUMNS)
+    assert "waiting" not in first_line(progress, TERMINAL_COLUMNS)
 
     clock.now_s += 0.1
-    line = live_line(progress, TERMINAL_COLUMNS)
+    line = first_line(progress, TERMINAL_COLUMNS)
     assert "waiting for the sender" in line
     assert len(line) <= TERMINAL_COLUMNS
 
     progress.advance_pass("broadcast", 100)
-    assert "waiting" not in live_line(progress, TERMINAL_COLUMNS)
+    assert "waiting" not in first_line(progress, TERMINAL_COLUMNS)
 
     progress.finish_cell()
     clock.now_s += STALL_S
-    assert "waiting" not in live_line(progress, TERMINAL_COLUMNS)
+    assert "waiting" not in first_line(progress, TERMINAL_COLUMNS)
+
+
+def test_the_bar_shows_the_percentage_of_the_live_line() -> None:
+    """Both lines state one percentage in every cell of the default plan."""
+    clock = FakeClock()
+    cells = plan()
+    progress = Progress(cells, BROADCAST, clock)
+    progress.start()
+    seen = set()
+    for cell_id, cell in enumerate(cells.cells):
+        progress.start_cell(cell_id)
+        for frames_sent in (0, FRAMES // 2, FRAMES):
+            progress.advance_pass("broadcast", frames_sent)
+            line, bar = live_lines(progress, TERMINAL_COLUMNS)
+            stated = re.search(r"  (\d+)%  ", line)
+            assert stated is not None
+            assert bar == progress_bar(int(stated.group(1)))
+            seen.add(bar)
+        clock.now_s += expected_pass_s(cell, cells)
+        progress.finish_cell()
+
+    # The bar passes through each of its positions, the empty bar included.
+    assert len(seen) >= BAR_POSITIONS
+
+
+@pytest.mark.parametrize(
+    ("percent_done", "finished"),
+    [(0, 0), (3, 0), (4, 1), (38, 11), (50, 15), (99, 29), (100, 30)],
+)
+def test_the_bar_rounds_down_and_is_full_only_at_100(
+    percent_done: int, finished: int
+) -> None:
+    """A full bar states a finished sweep, so 99 percent leaves a position."""
+    bar = progress_bar(percent_done)
+
+    assert bar == "[" + "#" * finished + "-" * (BAR_POSITIONS - finished) + "]"
+    assert len(bar) == BAR_COLUMNS
+
+
+@pytest.mark.parametrize("silence_s", [0.0, STALL_S])
+def test_a_narrow_terminal_shows_no_bar_and_no_bar_stands_alone(
+    silence_s: float,
+) -> None:
+    """The live line states the percentage at every width that holds the bar."""
+    clock = FakeClock()
+    progress = Progress(plan(), BROADCAST, clock)
+    progress.start_cell(len(plan().cells) - 1)
+    progress.advance_pass("broadcast", FRAMES)
+    clock.now_s += silence_s
+
+    for width in range(1, TERMINAL_COLUMNS + 1):
+        line, *bars = live_lines(progress, width)
+        assert len(bars) == (1 if width >= BAR_COLUMNS else 0)
+        if bars:
+            # The terminal cuts a line that is longer than its width.
+            assert f"{progress.percent_done}%" in line[:width]
 
 
 @pytest.mark.parametrize(
@@ -517,15 +619,64 @@ def live_output() -> str:
     return stream.getvalue()
 
 
-def test_the_live_form_redraws_one_line_and_clears_it() -> None:
-    """The thread draws the live line, and the end of the run erases it."""
+def test_the_live_form_redraws_its_lines_and_clears_them() -> None:
+    """The thread draws the live lines, and the end of the run erases them."""
     text = live_output()
 
     assert "Sweeping  cell 1/108" in text
     assert text.count("Bolis runs the cell again.") == 1
-    # The display erases the line and shows the cursor again.
+    assert BAR.search(text) is not None
+    # The display erases the lines and shows the cursor again.
     assert "\x1b[2K" in text.rsplit("Sweeping", 1)[1]
     assert text.rfind("\x1b[?25h") > text.rfind("\x1b[?25l")
+
+
+def test_an_event_leaves_no_copy_of_the_live_lines() -> None:
+    """An event line stands above one live line and one bar."""
+    stream = io.StringIO()
+    display, _clock = display_of(LiveDisplay, stream)
+    display.start()
+    try:
+        for cell_id in range(3):
+            display.cell_started(cell_id)
+            display.pass_retried(
+                cell_id, "broadcast", BolisPassSilentError(3, 3.0, 700)
+            )
+            display.cell_finished(cell_id, [entry(received=0)])
+        # The redraw thread can write at the same time, so the case ends it
+        # before it reads the screen. The output up to that point stays.
+        running = stream.getvalue()
+    finally:
+        display.close()
+
+    during = screen_of(running)
+    assert [line[:8] for line in during[:-2]] == [
+        "! Cell 1",
+        "! Cell 1",
+        "! Cell 2",
+        "! Cell 2",
+        "! Cell 3",
+        "! Cell 3",
+    ]
+    assert during[-2].startswith("Sweeping  cell ")
+    assert BAR.fullmatch(during[-1])
+    # The end of the sweep clears both lines and keeps the events.
+    assert screen_of(stream.getvalue()) == during[:-2]
+
+
+@pytest.mark.parametrize("kind", [RunDisplay, QuietDisplay])
+def test_the_plain_and_the_quiet_form_show_no_bar(kind: type[RunDisplay]) -> None:
+    """A log and a screen reader get no drawing."""
+    stream = io.StringIO()
+    display, _clock = display_of(kind, stream)
+    display.start()
+    for cell_id in range(len(plan().cells)):
+        display.cell_started(cell_id)
+        display.pass_progress(cell_id, "broadcast", FRAMES)
+        display.cell_finished(cell_id, [entry()])
+    display.close()
+
+    assert BAR.search(stream.getvalue()) is None
 
 
 def test_color_repeats_the_text_and_no_color_turns_it_off(
