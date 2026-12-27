@@ -26,3 +26,22 @@ The test reads each pass and not the mean, because the rule for moved loss needs
 **No geometry.** If no distance qualifies, the pair does not start, and this file states why.
 
 **The evidence.** This file states every pass of the pilot, which includes the passes at a distance that did not qualify.
+
+## The passes
+
+Every pass was valid on its first attempt. The time is the start of the pass in UTC.
+
+| Distance | Round | Power set value | Start | Packets sent | Packets received | First-attempt loss | Mean RSSI |
+|---|---|---|---|---|---|---|---|
+| 20 cm `[declared]` | 1 | 8 `[configured]` | 2026-12-27T10:06:13Z | 2000 `[measured]` | 1953 `[measured]` | 0.0235 `[derived]` | -61.8 dBm `[measured]` |
+| 20 cm `[declared]` | 1 | 44 `[configured]` | 2026-12-27T10:06:17Z | 2000 `[measured]` | 1975 `[measured]` | 0.0125 `[derived]` | -52.1 dBm `[measured]` |
+| 20 cm `[declared]` | 1 | 80 `[configured]` | 2026-12-27T10:06:22Z | 2000 `[measured]` | 1999 `[measured]` | 0.0005 `[derived]` | -43.3 dBm `[measured]` |
+| 40 cm `[declared]` | 1 | 8 `[configured]` | 2026-12-27T10:08:45Z | 2000 `[measured]` | 1986 `[measured]` | 0.0070 `[derived]` | -50.1 dBm `[measured]` |
+| 40 cm `[declared]` | 1 | 44 `[configured]` | 2026-12-27T10:08:49Z | 2000 `[measured]` | 2000 `[measured]` | 0.0000 `[derived]` | -42.4 dBm `[measured]` |
+| 40 cm `[declared]` | 1 | 80 `[configured]` | 2026-12-27T10:08:54Z | 2000 `[measured]` | 2000 `[measured]` | 0.0000 `[derived]` | -30.0 dBm `[measured]` |
+
+**20 cm does not qualify.** The pass at the power set value of 8 lost less than 0.05 `[proposal]`. Both nodes were moved before round 2, so this distance has one round.
+
+**40 cm does not qualify.** The pass at the power set value of 8 lost less than 0.05 `[proposal]`. The pilot stopped after round 1 under the early stop.
+
+The mean RSSI was higher at 40 cm than at 20 cm at each of the three power set values. The larger distance therefore did not give the weaker signal in these two placements. This file names no cause.
