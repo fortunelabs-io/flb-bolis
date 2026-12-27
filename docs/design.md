@@ -88,9 +88,21 @@ The percentage and the time left follow the expected duration of each cell. That
 
 The progress bar has 30 positions `[proposal]` and rounds down, so it is full only at 100%. It has its own line, because the live line takes up to 80 columns. A terminal that is too narrow for the bar shows no bar. The live line states the percentage at every width that holds the bar, so the bar is never the only place that states the progress. Both lines disappear when the sweep ends or stops.
 
+Color repeats what the text states, and a reader who sees no color loses nothing. The live form uses these colors:
+
+| Part | Color |
+|---|---|
+| The percentage and the finished part of the bar | Green. Yellow after a line that stays asks for attention |
+| The live line while the host waits for the sender | Yellow |
+| The condition under test | Cyan |
+| The line of a retried pass, and of a cell with 0 received packets | Yellow |
+| The line of an invalid cell | Red |
+
+The end of a run has one colored line. `Success` is green, `Failed` is red, and a stop by the user is yellow. The first line of an error is red. The two streams decide separately: each one has color only when it is a terminal. `NO_COLOR`, `--plain`, and a `TERM` of `dumb` turn the color off. The answer to a wrong or missing argument has no color, because the host has not read `--plain` at that point.
+
 The orchestrator reports the events of a run to an observer, and the display is that observer. It sends no command to a node. If an event raises inside the display, the display turns off and the sweep continues. `rich` draws the live line and the bar. The host package names it as a direct dependency, and `esptool` already installs it.
 
-**The end of a run.** A complete run states the duration of the sweep, the count of valid cells, the result of each pass, the path of the report, the path of the run record, and the next step. The result names each variable that moved loss, and it states the baseline loss interval and the drift band. `pass_result` of the report builder computes the result, and the report calls the same function, so the terminal and the report of one run cannot disagree. The terminal states loss in percent with the label `[derived]`, and the run record keeps the ratio.
+**The end of a run.** The first line states `Success` or `Failed`. A run fails when an error stops it, or when no condition of any pass holds enough valid visits for a result. A run that the user stops is neither. A complete run then states the duration of the sweep, the count of valid cells, the result of each pass, the path of the report, the path of the run record, and the next step. The result names each variable that moved loss, and it states the baseline loss interval and the drift band. `pass_result` of the report builder computes the result, and the report calls the same function, so the terminal and the report of one run cannot disagree. The terminal states loss in percent with the label `[derived]`, and the run record keeps the ratio.
 
 **An interruption.** The first Ctrl-C of a sweep takes effect at once. The host drops the attempt that it cut, writes the run record and the report with the status `stopped`, and states how many cells are saved. A cell that did not finish adds no entry, except for each attempt of it that ended before the interruption (section 7). If no cell finished, the host writes no file and states that. A sender runs no other command during a pass, and 2000 packets of 1470 bytes hold about 25 s of airtime `[derived]`. The host therefore waits, after both files stand, until the sender ends the pass. The next run can then start. A second Ctrl-C ends that wait, and it loses no file. The host holds a Ctrl-C that arrives while it writes the two files, and acts on it after the write. It sends no command to a node because of an interruption.
 

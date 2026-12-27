@@ -33,6 +33,7 @@ from bolis.console import (
     RunHeader,
     build_display,
     choose_form,
+    color_live_lines,
     error_lines,
     format_about,
     format_condition,
@@ -45,6 +46,7 @@ from bolis.console import (
     printable,
     progress_bar,
     result_lines,
+    show_end,
     show_start,
     stopped_lines,
 )
@@ -66,6 +68,7 @@ FRAMES = 2000
 TERMINAL_COLUMNS = 80
 BROADCAST = ("broadcast",)
 BOTH_PASSES = ("broadcast", "unicast")
+HALF_OF_CELLS = 54
 
 # The wall clock of run 3, which
 # evidence/2026-12-24-the-fill-check-on-a-node-and-the-first-run-of-the-new-pair.md
@@ -90,7 +93,9 @@ HELLO = Hello(
 
 # A control character other than the line ending.
 CONTROL = re.compile(r"[\x00-\x09\x0b-\x1f\x7f]")
-COLOR = re.compile(r"\x1b\[[0-9;]*3[0-7][0-9;]*m")
+COLOR = re.compile(r"\x1b\[[0-9;]*m")
+COLORED = re.compile(r"\x1b\[(3[0-7])m(.*?)\x1b\[0m", re.DOTALL)
+GREEN, YELLOW, RED, CYAN = "32", "33", "31", "36"
 # One control sequence of a terminal, one control character, or plain text.
 TERMINAL_PART = re.compile(r"\x1b\[([?0-9;]*)([A-Za-z])|([\r\n])|([^\x1b\r\n]+)")
 BAR = re.compile(rf"\[[#-]{{{BAR_POSITIONS}}}\]")
@@ -155,6 +160,11 @@ def screen_of(output: str) -> list[str]:
             assert command in "mhl", part.group()
     assert end == len(output), repr(output[end:])
     return [line.rstrip() for line in rows if line.strip()]
+
+
+def colored_parts(output: str) -> list[tuple[str, str]]:
+    """Returns each colored part of an output, as its color code and its text."""
+    return COLORED.findall(output)
 
 
 def first_line(progress: Progress, width: int) -> str:
@@ -685,12 +695,119 @@ def test_color_repeats_the_text_and_no_color_turns_it_off(
     """A line that asks for attention carries a mark, so it needs no color."""
     monkeypatch.setenv("TERM", "xterm-256color")
     monkeypatch.delenv("NO_COLOR", raising=False)
-    assert COLOR.search(live_output()) is not None
+    assert colored_parts(live_output())
 
     monkeypatch.setenv("NO_COLOR", "1")
     text = live_output()
     assert COLOR.search(text) is None
     assert "! Cell 1: the sender stopped replying." in text
+
+
+def last_redraw(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Runs half of a sweep with one event, and returns the colored parts.
+
+    The first list holds the events, and the second one the last redraw.
+    """
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    stream = io.StringIO()
+    display, clock = display_of(LiveDisplay, stream)
+    display.start()
+    for cell_id in range(HALF_OF_CELLS):
+        display.cell_started(cell_id)
+        if kind == "retried" and cell_id == 1:
+            display.pass_retried(
+                cell_id, "broadcast", BolisPassSilentError(3, 3.0, 700)
+            )
+        display.cell_finished(
+            cell_id,
+            [
+                entry(
+                    valid=kind != "invalid" or cell_id != 1,
+                    received=0 if kind == "empty" and cell_id == 1 else FRAMES,
+                )
+            ],
+        )
+    display.cell_started(HALF_OF_CELLS)
+    if kind == "silent":
+        clock.now_s += STALL_S
+    # The end of the display redraws the lines once more, with this state.
+    display.close()
+    head, tail = stream.getvalue().rsplit("Sweeping", 1)
+    # A color that starts before the first word belongs to the redraw.
+    redraw = head[head.rfind("\n") + 1 :] + "Sweeping" + tail
+    events = [part for part in colored_parts(head) if part[1].startswith("! ")]
+    return events, colored_parts(redraw)
+
+
+@pytest.mark.parametrize(
+    ("kind", "event", "state"),
+    [
+        ("good", None, GREEN),
+        ("retried", YELLOW, YELLOW),
+        ("empty", YELLOW, YELLOW),
+        ("invalid", RED, YELLOW),
+    ],
+)
+def test_the_live_lines_show_the_state_of_the_sweep_in_color(
+    monkeypatch: pytest.MonkeyPatch, kind: str, event: str | None, state: str
+) -> None:
+    """The percentage and the bar are green until a line asks for attention."""
+    events, redraw = last_redraw(kind, monkeypatch)
+
+    assert [code for code, _text in events] == ([] if event is None else [event])
+    condition = format_condition(plan().cells[HALF_OF_CELLS])
+    percent_part, condition_part, bar_part = redraw
+    assert percent_part[0] == state
+    assert re.fullmatch(r"\d+%", percent_part[1])
+    assert condition_part == (CYAN, condition)
+    assert bar_part[0] == state
+    assert set(bar_part[1]) == {"#"}
+
+
+def test_a_silent_sender_turns_the_live_lines_yellow(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The color changes together with the text that states the wait."""
+    _events, redraw = last_redraw("silent", monkeypatch)
+
+    assert {code for code, _text in redraw} == {YELLOW}
+    assert "waiting for the sender" in "".join(text for _code, text in redraw)
+
+
+def test_the_colors_change_no_text_at_any_width() -> None:
+    """A narrow terminal drops parts of the lines, and the colors follow them."""
+    progress = Progress(plan(), BROADCAST, FakeClock())
+    for cell_id in range(HALF_OF_CELLS):
+        progress.start_cell(cell_id)
+        progress.finish_cell()
+    for width in range(1, TERMINAL_COLUMNS + 1):
+        lines = live_lines(progress, width)
+        text = color_live_lines(lines, format_condition(progress.cell), has_event=False)
+        assert text.plain == "\n".join(lines)
+
+
+def test_no_color_and_a_pipe_leave_the_end_without_color(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The end of a command states the same words without a color."""
+    lines = ["Success: the sweep finished.", "Failed: not the first line."]
+    for is_terminal, environ, has_color in (
+        (True, {"TERM": "xterm-256color"}, True),
+        (True, {"TERM": "dumb"}, False),
+        (True, {"TERM": "xterm-256color", "NO_COLOR": "1"}, False),
+        (False, {"TERM": "xterm-256color"}, False),
+    ):
+        monkeypatch.delenv("NO_COLOR", raising=False)
+        for name, value in environ.items():
+            monkeypatch.setenv(name, value)
+        stream = Terminal(is_terminal=is_terminal)
+        show_end(lines, stream, environ)
+        output = stream.getvalue()
+        assert COLOR.sub("", output) == "\n".join(lines) + "\n"
+        assert colored_parts(output) == ([(GREEN, lines[0])] if has_color else [])
 
 
 def test_a_failure_of_the_stream_raises_from_no_closing_call() -> None:
@@ -820,7 +937,7 @@ def test_the_end_of_a_run_reads_as_the_specification_states() -> None:
     document = document_with(two_channels(LOW_LOSSES, LOW_LOSSES), mode="broadcast")
 
     assert shown(document) == (
-        "Sweep finished in 13 min 36 s. 8 of 108 cells are valid.\n"
+        "Success: the sweep finished in 13 min 36 s. 8 of 108 cells are valid.\n"
         "\n"
         "Result: no variable moved loss.\n"
         "  No two conditions of one variable stayed apart in all 3 visits by more\n"
@@ -891,6 +1008,9 @@ def test_the_terminal_and_the_report_state_one_result(
 
     assert terminal in text
     assert report in paragraph
+    # Too few valid visits leave no result, so that run failed.
+    outcome = "Failed: " if "3 valid visits." in terminal else "Success: "
+    assert text.startswith(outcome)
     # The terminal states percent, and the report states the ratio.
     numbers = re.findall(r"([0-9.]+)%", text)
     assert numbers
@@ -926,6 +1046,7 @@ def test_a_run_without_a_valid_cell_states_no_result() -> None:
     """The end names no variable and no interval without a valid cell."""
     text = shown(document_with([cell_entry(0, valid=False)]))
 
+    assert text.startswith("Failed: the sweep finished in ")
     assert "Result: none, because no cell is valid." in text
     assert "%" not in text
 

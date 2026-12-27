@@ -25,6 +25,7 @@ terminal and the report of one run cannot disagree.
 
 import contextlib
 import math
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -85,6 +86,26 @@ _MIN_PER_H: Final = 60
 # The mark of a line that asks for attention. The text of the line states the
 # same without it, so the color of the line repeats the mark alone.
 _ATTENTION: Final = "! "
+
+# The colors of the display. Each one repeats what the text states, so a reader
+# who sees no color loses nothing.
+_GOOD: Final = "green"
+_LOOK: Final = "yellow"
+_BAD: Final = "red"
+_CONDITION: Final = "cyan"
+
+# The color of the line that states how a command ended, by the words that
+# start the line. The first match decides.
+_END_COLORS: Final = (
+    ("Success: ", _GOOD),
+    ("Failed: ", _BAD),
+    ("Stopped by the user", _LOOK),
+    ("bolis: stopped by the user", _LOOK),
+    ("bolis: ", _BAD),
+)
+
+# What the live line states while the host waits for a reply.
+_WAITING: Final = "waiting for the sender"
 
 # The name of each variable inside a sentence.
 _VARIABLE_NAMES: Final = {
@@ -178,6 +199,37 @@ def choose_form(
     if plain or not stream.isatty() or environ.get("TERM") == "dumb":
         return Form.PLAIN
     return Form.LIVE
+
+
+def show_end(
+    lines: Sequence[str],
+    stream: TextIO,
+    environ: Mapping[str, str],
+    *,
+    plain: bool = False,
+) -> None:
+    """Writes the lines that end a command, without the control characters.
+
+    The first line has a color when it states a success, a failure, or a stop
+    by the user. The other lines have none.
+
+    Args:
+        lines: The lines, without a line ending.
+        stream: The stream that takes the lines.
+        environ: The environment variables of the process.
+        plain: Whether the user passed --plain.
+    """
+    form = choose_form(plain=plain, quiet=False, stream=stream, environ=environ)
+    for index, line in enumerate(lines):
+        color = next(
+            (color for start, color in _END_COLORS if line.startswith(start)), None
+        )
+        if index > 0 or color is None or form is not Form.LIVE:
+            print(printable(line), file=stream)
+            continue
+        # rich reads NO_COLOR itself.
+        console = Console(file=stream, highlight=False)
+        console.print(Text(printable(line), style=color), soft_wrap=True)
 
 
 def format_power(power_set_value: int) -> str:
@@ -582,6 +634,37 @@ def progress_bar(percent_done: int) -> str:
     return f"[{'#' * finished}{'-' * (BAR_POSITIONS - finished)}]"
 
 
+def color_live_lines(lines: Sequence[str], condition: str, *, has_event: bool) -> Text:
+    """Colors the live line and the bar, without a change to their text.
+
+    Args:
+        lines: The lines, as `live_lines` builds them.
+        condition: The condition under test, as the live line states it.
+        has_event: Whether a permanent line above them asks for attention.
+
+    Returns:
+        The lines as one text for rich.
+    """
+    line, *bars = lines
+    text = Text("\n".join(lines), no_wrap=True, overflow="crop")
+    is_waiting = _WAITING in line
+    state = _LOOK if has_event or is_waiting else _GOOD
+    if is_waiting:
+        text.stylize(_LOOK, 0, len(line))
+    share = re.search(r"\d+%", line)
+    if share is not None:
+        text.stylize(state, *share.span())
+    # A narrow terminal drops the condition from the line.
+    start = line.find(condition)
+    if start >= 0:
+        text.stylize(_CONDITION, start, start + len(condition))
+    for bar in bars:
+        # The line ending and the bracket stand before the finished part.
+        finished = len(line) + 2
+        text.stylize(state, finished, finished + bar.count("#"))
+    return text
+
+
 def _live_line(progress: Progress, percent_done: int, width: int) -> str:
     """Builds the live line, in the widest form that the terminal holds.
 
@@ -602,12 +685,11 @@ def _live_line(progress: Progress, percent_done: int, width: int) -> str:
     )
     elapsed = f"{format_elapsed(progress.elapsed_s)} elapsed"
     if progress.is_stalled:
-        waiting = "waiting for the sender"
         forms = [
-            f"{head}  {waiting}  {elapsed}",
-            f"{head}  {waiting}",
-            f"{percent_done}%  {waiting}",
-            waiting,
+            f"{head}  {_WAITING}  {elapsed}",
+            f"{head}  {_WAITING}",
+            f"{percent_done}%  {_WAITING}",
+            _WAITING,
         ]
     else:
         left = f"{format_about(progress.left_s)} left"
@@ -653,19 +735,26 @@ def result_lines(document: Mapping[str, Any], end: RunEnd) -> list[str]:
         The lines, in their order.
     """
     cells = document["cells"]
-    passes = passes_of(cells)
+    results = {
+        name: pass_result(
+            cells, document["setup"]["baseline"], name, document["run"]["plan"]
+        )
+        for name in passes_of(cells)
+    }
+    # A run without a result on any pass failed, although its sweep ended.
+    has_result = any(
+        result.finding is not Finding.TOO_FEW_VISITS for result in results.values()
+    )
     lines = [
-        f"Sweep finished in {format_duration(end.duration_s)}. "
+        f"{'Success' if has_result else 'Failed'}: the sweep finished in "
+        f"{format_duration(end.duration_s)}. "
         f"{_count_valid_cells(cells)} of {end.cell_count} cells are valid.",
         "",
     ]
-    if not passes:
+    if not results:
         lines += ["Result: none, because no cell is valid.", ""]
-    for name in passes:
-        result = pass_result(
-            cells, document["setup"]["baseline"], name, document["run"]["plan"]
-        )
-        if len(passes) > 1:
+    for name, result in results.items():
+        if len(results) > 1:
             quantity = QUANTITY_TITLES[PASS_QUANTITY[name]]
             lines.append(f"{name.capitalize()} pass, {quantity}")
         lines += [f"Result: {_finding_text(result)}", *_result_rows(result), ""]
@@ -881,8 +970,9 @@ class RunDisplay:
             else "the sender stopped replying"
         )
         again = "the unicast pass" if name == UNICAST else "the cell"
-        self._write(
-            f"{_ATTENTION}Cell {cell_id + 1}: {happened}. Bolis runs {again} again."
+        self._write_event(
+            f"{_ATTENTION}Cell {cell_id + 1}: {happened}. Bolis runs {again} again.",
+            _LOOK,
         )
 
     def cell_finished(self, cell_id: int, entries: Sequence[Mapping[str, Any]]) -> None:
@@ -901,7 +991,7 @@ class RunDisplay:
         for entry in standing:
             line = _entry_line(cell_id, entry)
             if line is not None:
-                self._write(line)
+                self._write_event(line, _LOOK if entry["valid"] else _BAD)
         self._write_cell(all(entry["valid"] for entry in standing))
 
     def turn_off(self, error: Exception) -> None:
@@ -914,6 +1004,16 @@ class RunDisplay:
         self._write_safely(
             f"{_ATTENTION}The progress display stopped ({error!r}). The sweep goes on."
         )
+
+    def _write_event(self, line: str, color: str) -> None:
+        """Writes the line of a pass that needs attention.
+
+        Args:
+            line: The line, without a line ending.
+            color: The color of the line, which the live form alone shows.
+        """
+        del color
+        self._write(line)
 
     def _write_safely(self, line: str) -> None:
         """Writes one complete line, and drops it when the stream fails.
@@ -1005,6 +1105,7 @@ class LiveDisplay(RunDisplay):
             stream: The terminal that takes every line.
         """
         super().__init__(progress, stream)
+        self._has_event = False
         # rich reads NO_COLOR itself. Its highlighter would color each number,
         # so it stays off.
         self._console = Console(file=stream, force_terminal=True, highlight=False)
@@ -1031,11 +1132,19 @@ class LiveDisplay(RunDisplay):
 
     def _render(self) -> Text:
         """Builds the live line and the bar for one redraw."""
-        return Text(
-            "\n".join(live_lines(self._progress, self._console.width)),
-            no_wrap=True,
-            overflow="crop",
-        )
+        lines = live_lines(self._progress, self._console.width)
+        condition = format_condition(self._progress.cell)
+        return color_live_lines(lines, condition, has_event=self._has_event)
+
+    def _write_event(self, line: str, color: str) -> None:
+        """Writes the line in its color, and changes the color of the bar.
+
+        Args:
+            line: The line, without a line ending.
+            color: The color of the line.
+        """
+        self._has_event = True
+        self._print(line, color)
 
     def _write_cell(self, valid: bool) -> None:
         """Leaves no line for a finished cell, because the live line states it.
@@ -1050,8 +1159,16 @@ class LiveDisplay(RunDisplay):
         Args:
             line: The line, without a line ending.
         """
-        style = "yellow" if line.startswith(_ATTENTION) else ""
-        self._console.print(Text(printable(line), style=style), soft_wrap=True)
+        self._print(line, _LOOK if line.startswith(_ATTENTION) else "")
+
+    def _print(self, line: str, color: str) -> None:
+        """Writes one line that stays, in one color.
+
+        Args:
+            line: The line, without a line ending.
+            color: The color of the line, or an empty text for none.
+        """
+        self._console.print(Text(printable(line), style=color), soft_wrap=True)
 
 
 def build_display(
