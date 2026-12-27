@@ -17,6 +17,8 @@ The pilot aims at transmit power. The power set value of 8 had the highest loss 
 
 The test reads each pass and not the mean, because the rule for moved loss needs all three visits of a condition to agree ([`2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md`](../docs/adr/2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md)). The passes at the power set value of 44 have no limit. They state the loss at the baseline of the pair.
 
+**The early stop.** When a pass breaks its limit, the distance cannot qualify, so the pilot stops at that distance after the round that holds the pass. This paragraph was added after round 1 at 20 cm and before the first pass at 40 cm. Round 1 at 20 cm lost 0.0235 `[derived]` at the power set value of 8, and both nodes were moved before round 2. The early stop does not change which distance qualifies. It leaves fewer passes that show how the loss changes over time.
+
 **The distances.** The pilot starts at 20 cm and doubles the distance after each distance that does not qualify, for as long as the bench has space. Each distance gets one set of three rounds. The first distance that qualifies is the geometry of the pair, and the pilot stops there.
 
 **An invalid pass.** The host runs an invalid pass again once, as it does in a run. If the second attempt is also invalid, the distance does not qualify.
