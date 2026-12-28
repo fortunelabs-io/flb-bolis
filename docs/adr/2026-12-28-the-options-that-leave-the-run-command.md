@@ -1,7 +1,7 @@
 # The options that leave the run command
 
 Date: 2026-12-28
-Status: Proposed
+Status: Accepted
 
 ## Context
 
