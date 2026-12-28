@@ -35,6 +35,8 @@ from bolis.report import (
     LIMITS,
     SHADED_RANGE,
     VARIABLE_TITLES,
+    WAIT_SHARE_POINTER,
+    wait_share_section,
 )
 
 # Every value of the mockup. The angle brackets follow the rule that a value
@@ -170,6 +172,10 @@ def render_mockup() -> str:
         for name, meaning in LABEL_LEGEND
     )
     limits = "".join(f"<li>{_text(limit)}</li>" for limit in LIMITS)
+    wait_shares = wait_share_section(
+        "<tr><td>&lt;cell&gt;</td><td>&lt;condition&gt;</td>"
+        f"<td>{placeholder('derived')}</td><td>{placeholder('derived')}</td></tr>"
+    )
 
     return (
         "<!DOCTYPE html>\n"
@@ -203,7 +209,9 @@ def render_mockup() -> str:
         # The banner below states the pair a second time, with its pass test.
         "<p>This run belongs to a verification pair with run "
         "&lt;run id&gt;.</p>"
+        f"{WAIT_SHARE_POINTER}"
         f'<h2>Origin labels</h2><dl class="legend">{legend}</dl>'
+        f"{wait_shares}"
         "<p>This page links to no record.</p>"
         f'<div class="mockup"><strong>What replaces this page</strong>'
         f"{_text(MOCKUP_REPLACEMENT)}</div>"
