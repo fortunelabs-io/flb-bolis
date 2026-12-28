@@ -50,6 +50,7 @@ from bolis.console import (
     show_start,
     stopped_lines,
 )
+from bolis.orchestrator import BolisNodeResetError
 from bolis.protocol import Hello
 from bolis.report import render
 from bolis.sweep import (
@@ -61,7 +62,7 @@ from bolis.sweep import (
     build_plan,
     expected_pass_s,
 )
-from bolis.transport import BolisNodeResetError, BolisPassSilentError, UsbPort
+from bolis.transport import BolisPassSilentError, UsbPort
 
 LIMIT = 1470
 FRAMES = 2000
@@ -488,7 +489,7 @@ def test_a_narrow_terminal_shows_no_bar_and_no_bar_stands_alone(
     ("error", "happened"),
     [
         (BolisPassSilentError(3, 3.0, 700), "the sender stopped replying"),
-        (BolisNodeResetError(3), "a node started again"),
+        (BolisNodeResetError("receiver", "stats"), "a node started again"),
     ],
 )
 def test_a_retried_pass_leaves_one_line(error: BolisError, happened: str) -> None:

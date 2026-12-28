@@ -38,7 +38,7 @@ from rich.live import Live
 from rich.text import Text
 
 from bolis import BolisError
-from bolis.orchestrator import UNICAST
+from bolis.orchestrator import UNICAST, BolisNodeResetError
 from bolis.protocol import Hello
 from bolis.report import (
     GRID_PLAN,
@@ -59,7 +59,7 @@ from bolis.sweep import (
     Variable,
     expected_pass_s,
 )
-from bolis.transport import BolisNodeResetError, UsbPort
+from bolis.transport import UsbPort
 
 # The silence after which the live line states that the host waits, in
 # seconds. A sender replies about once per second during a pass. The liveness

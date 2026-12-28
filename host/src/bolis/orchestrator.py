@@ -12,10 +12,15 @@ address of the receiver reaches the sender as `peer_mac`
 stays in memory. No message, log, or record of this module states it
 (specification section 7).
 
-A node that resets, or a pass that falls silent, invalidates the attempt. The
-host applies the role and the cell again and runs that cell once more
-(thinkbook section 11). A rerun that falls silent stops the run, and so does a
-command that draws no reply inside its retry budget
+A node that resets, or a pass that falls silent, invalidates the attempt, and
+the host runs that pass once more (thinkbook section 11). A node that reset
+refuses the next cell, go, or stats command, and the host reads that refusal as
+the reset. After a silent pass, the host asks the sender for its counters to
+separate a reset from silence. It sends both roles again before the next cell.
+A rerun that ends in a reset leaves the pass invalid, and the run goes on
+(record docs/adr/2026-12-26-the-reset-of-a-node-during-a-run.md). A rerun that
+falls silent stops the run, and so does a command that draws no reply inside its
+retry budget
 (record docs/adr/2026-11-12-serial-transport-reply-timeouts.md). The host keeps
 the record of every attempt that ended, and the attempts of the cell in which
 the run stopped are part of it
@@ -35,13 +40,14 @@ same commands. A failure inside the observer turns the observer off, and the
 run goes on.
 """
 
+import contextlib
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
 
 from bolis import BolisError
-from bolis.protocol import Hello, Reply
+from bolis.protocol import BolisNodeError, Hello, Reply
 from bolis.record import (
     configured,
     configured_list,
@@ -51,12 +57,7 @@ from bolis.record import (
     measured_list,
 )
 from bolis.sweep import CellPlan, payload_bytes_for_limit
-from bolis.transport import (
-    BolisNodeResetError,
-    BolisPassSilentError,
-    Transport,
-    read_frames_sent,
-)
+from bolis.transport import BolisPassSilentError, Transport, read_frames_sent
 
 # The pause between the reply that ends a pass and the stats command that
 # follows it, in seconds. Thinkbook section 7 states that a settle time
@@ -66,6 +67,15 @@ SETTLE_S: Final = 0.5  # [proposal]
 # One attempt of a cell, and one rerun of an attempt that the run
 # invalidated (thinkbook section 11).
 CELL_ATTEMPTS: Final = 2
+
+# The two nodes, as an error names them.
+SENDER: Final = "sender"
+RECEIVER: Final = "receiver"
+
+# The code of a node that does not hold the state that a cell, go, or stats
+# command needs. The host sends that state first, so only a reset removes it
+# (record docs/adr/2026-12-26-the-reset-of-a-node-during-a-run.md).
+STATE_LOST_CODE: Final = "ESP_ERR_INVALID_STATE"
 
 # The two passes, in the order that a unicast run sends them (decision
 # 2026-10-01-loss-metric-and-send-mode.md).
@@ -125,6 +135,57 @@ RECEIVER_LEVELS: Final = ("rssi_min_dbm", "rssi_mean_dbm", "rssi_max_dbm")
 
 class BolisRunError(BolisError):
     """Raised when a run cannot continue and the host keeps a partial record."""
+
+
+class BolisNodeResetError(BolisError):
+    """Raised when a node refuses a command because it lost its state.
+
+    The pass is invalid, and the host runs it again once (thinkbook section
+    11). A node that reset holds no role and no cell, so the host sends both
+    again before that rerun.
+
+    Attributes:
+        node: The node that reset, sender or receiver.
+        command: The command that the node refused.
+    """
+
+    def __init__(self, node: str, command: str) -> None:
+        """Builds the error from the refusal that states the reset.
+
+        Args:
+            node: The node that reset, sender or receiver.
+            command: The command that the node refused.
+        """
+        super().__init__(
+            f"the {node} started again: it refused the {command!r} command with "
+            f"{STATE_LOST_CODE}."
+        )
+        self.node = node
+        self.command = command
+
+
+@contextlib.contextmanager
+def _reset_named(node: str, command: str) -> Iterator[None]:
+    """Reads the refusal of one command as a reset of the node.
+
+    Args:
+        node: The node that takes the command, sender or receiver.
+        command: The command, which is cell, go, or stats. No other command
+            needs a state, so the code has this meaning on these three alone.
+
+    Yields:
+        Nothing. The body sends the command.
+
+    Raises:
+        BolisNodeResetError: The node does not hold the state that the command
+            needs.
+    """
+    try:
+        yield
+    except BolisNodeError as refusal:
+        if refusal.err != STATE_LOST_CODE:
+            raise
+        raise BolisNodeResetError(node, command) from refusal
 
 
 class BolisCellStoppedError(BolisRunError):
@@ -281,8 +342,11 @@ class Orchestrator:
         self._sleep = sleep
         self._settle_s = settle_s
         self._observer = observer
-        # A node that reset holds no role, so a rerun sends the run ID again.
+        # A node that reset holds no role, so the host sends the run ID again.
         self._run_id: int | None = None
+        # An attempt that failed raises the flag, and it can be the last one of
+        # its pass, so the flag outlives the pass and the cell.
+        self._must_send_roles = False
 
     def _notify(self, event: Callable[[RunObserver], None]) -> None:
         """Sends one event to the observer, and turns off one that fails.
@@ -322,6 +386,7 @@ class Orchestrator:
         self._sender.command(
             "role", {"role": "sender", "run_id": run_id, "peer_mac": peer_mac}
         )
+        self._must_send_roles = False
 
     def run_cell(
         self, cell_id: int, condition: Mapping[str, int], mode: str
@@ -369,6 +434,11 @@ class Orchestrator:
     ) -> None:
         """Runs one pass, and runs it again once when the run invalidates it.
 
+        A rerun that ends in a reset leaves the pass invalid and raises
+        nothing, because a refusal is a reply and the node can measure the next
+        condition (record
+        docs/adr/2026-12-26-the-reset-of-a-node-during-a-run.md).
+
         Args:
             cell_id: The cell, 0 to 32767.
             condition: The condition of this cell.
@@ -378,6 +448,7 @@ class Orchestrator:
 
         Raises:
             BolisPassSilentError: The rerun of the pass fell silent.
+            BolisTimeoutError: A node answered neither a command nor its retry.
             BolisRunError: The cell, go, or stats reply of a node is faulty,
                 and no rerun starts.
         """
@@ -387,13 +458,14 @@ class Orchestrator:
             # docs/adr/2026-12-26-the-read-back-of-an-invalid-attempt.md).
             read_back: Mapping[str, Any] | None = None
             try:
-                if attempt > 0:
+                if self._must_send_roles:
                     self._assign_roles_again()
                 # The receiver listens on the new channel before the first
                 # frame leaves the sender (thinkbook section 7).
-                reply = self._receiver.command(
-                    "cell", _cell_fields(cell_id, condition, name)
-                ).fields
+                with _reset_named(RECEIVER, "cell"):
+                    reply = self._receiver.command(
+                        "cell", _cell_fields(cell_id, condition, name)
+                    ).fields
                 # The check comes before the sender takes a command, so a
                 # faulty reply costs no pass and reaches no entry.
                 _check_cell_reply(reply)
@@ -401,23 +473,59 @@ class Orchestrator:
                 entries.append(self._one_pass(cell_id, condition, name, read_back))
                 return
             except (BolisNodeResetError, BolisPassSilentError) as error:
+                self._must_send_roles = True
+                failure, stop = self._name_failure(cell_id, name, error)
                 entries.append(
-                    self._invalid_entry(cell_id, condition, name, str(error), read_back)
+                    self._invalid_entry(
+                        cell_id, condition, name, str(failure), read_back
+                    )
                 )
+                if stop is not None:
+                    raise stop from error
                 if attempt + 1 < CELL_ATTEMPTS:
-                    self._report_retry(cell_id, name, error)
-                elif isinstance(error, BolisPassSilentError):
+                    self._report_retry(cell_id, name, failure)
+                elif isinstance(failure, BolisPassSilentError):
                     raise
-                # The records state no response to a rerun that ends in a
-                # reset, so the pass stays invalid and the run goes on.
+
+    def _name_failure(
+        self, cell_id: int, name: str, error: BolisError
+    ) -> tuple[BolisError, BolisError | None]:
+        """Separates a reset of the sender from silence after a failed attempt.
+
+        Silence does not name its cause, so the host asks the sender for the
+        counters of the pass. Any reply other than the refusal of a reset
+        states silence, so the host does not check its counters.
+
+        Args:
+            cell_id: The cell, 0 to 32767.
+            name: The pass, broadcast or unicast.
+            error: What ended the attempt.
+
+        Returns:
+            What invalidated the attempt, and the error that stops the run, or
+            None when the run can go on.
+        """
+        if not isinstance(error, BolisPassSilentError):
+            return error, None
+        try:
+            with _reset_named(SENDER, "stats"):
+                self._sender.command("stats", {"cell_id": cell_id, "pass": name})
+        except BolisNodeResetError as reset:
+            return reset, None
+        except BolisNodeError:
+            return error, None
+        except BolisError as stop:
+            # The sender is out of reach, so a rerun cannot start. The attempt
+            # ended before this command, so its entry still stands.
+            return error, stop
+        return error, None
 
     def _assign_roles_again(self) -> None:
-        """Gives each node the role of this run again, before a rerun.
+        """Gives each node the role of this run again, after a failed attempt.
 
-        A node that reset holds no role, and it refuses a cell without one.
-        The host cannot tell a silent pass from a reset whose banner it
-        missed, so it sends the roles before every rerun. A node that kept its
-        role takes the same role again.
+        A node that reset holds no role, and it refuses a cell without one. The
+        other node can have reset in the same pass, so both nodes take their
+        roles. A node that kept its role takes the same role again.
 
         Raises:
             BolisRunError: The run assigned no role before its first cell.
@@ -471,23 +579,29 @@ class Orchestrator:
             The entry of this pass.
 
         Raises:
+            BolisNodeResetError: A node refused a command, because it reset.
+            BolisPassSilentError: The sender stopped replying during the pass.
             BolisRunError: The last go reply, or the stats reply of a node, is
                 faulty.
         """
-        self._sender.command("cell", _cell_fields(cell_id, condition, name))
+        with _reset_named(SENDER, "cell"):
+            self._sender.command("cell", _cell_fields(cell_id, condition, name))
 
-        done = self._sender.run_pass(
-            {"cell_id": cell_id, "pass": name, "frames": condition["frames"]},
-            on_progress=lambda reply: self._report_progress(cell_id, name, reply),
-        )
+        with _reset_named(SENDER, "go"):
+            done = self._sender.run_pass(
+                {"cell_id": cell_id, "pass": name, "frames": condition["frames"]},
+                on_progress=lambda reply: self._report_progress(cell_id, name, reply),
+            )
         _check_go_reply(done.fields)
         self._report_progress(cell_id, name, done)
         self._sleep(self._settle_s)
 
         query = {"cell_id": cell_id, "pass": name}
-        receiver_stats = self._receiver.command("stats", query).fields
+        with _reset_named(RECEIVER, "stats"):
+            receiver_stats = self._receiver.command("stats", query).fields
         _check_receiver_stats(receiver_stats)
-        sender_stats = self._sender.command("stats", query).fields
+        with _reset_named(SENDER, "stats"):
+            sender_stats = self._sender.command("stats", query).fields
         _check_sender_stats(sender_stats)
 
         return self._build_entry(
