@@ -888,14 +888,16 @@ def _run_run(parsed: argparse.Namespace) -> int:
     # The record module lands here rather than at the top, because
     # --print-plan writes no file.
     from bolis.record import (  # noqa: PLC0415
+        load_schema,
         prepare_directory,
         record_path,
         resolve_run_id,
     )
 
     # A run that the host cannot record is a run that wasted a bench, so the
-    # directory is checked before the first cell
+    # schema and the directory are checked before the first cell
     # (decision 2026-11-12-run-record-format.md).
+    load_schema()
     prepare_directory(args.out)
     run_id = resolve_run_id(args.out, args.run_id)
     # The directory holds no record of this run ID before the run, so a record

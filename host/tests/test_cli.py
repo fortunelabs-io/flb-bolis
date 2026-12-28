@@ -600,6 +600,34 @@ def test_a_run_writes_one_record_and_returns_zero(
     assert document["cells"]
 
 
+@pytest.mark.parametrize("text", [None, "{not json"])
+def test_a_run_without_the_schema_opens_no_port(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    text: str | None,
+) -> None:
+    """A host that cannot check a record stops before the sweep, not after it."""
+    schema = tmp_path / "schema.json"
+    if text is not None:
+        schema.write_text(text, encoding="utf-8")
+    out = tmp_path / "out"
+    out.mkdir()
+    lines = attach_fake_nodes(monkeypatch)
+    monkeypatch.setattr(bolis.record, "_SCHEMA_PATH", schema)
+    # An earlier case can leave the schema in the cache of the loader.
+    bolis.record.load_schema.cache_clear()
+
+    assert main(["run", *PORTS, "--out", str(out)]) == 1
+
+    assert lines == {}
+    assert list(out.iterdir()) == []
+    printed = capsys.readouterr().err.splitlines()
+    assert printed[0].startswith("bolis: the host cannot read the schema")
+    assert printed[1] == "Bolis wrote no file."
+    assert printed[2].startswith("Install Bolis again")
+
+
 def test_a_run_states_the_country_code_that_the_node_reported(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

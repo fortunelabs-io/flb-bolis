@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from examples import record
 
+import bolis.record
 from bolis.record import (
     RECORD_VERSION,
     RUN_ID_MAX,
@@ -43,6 +44,8 @@ THINKBOOK_HALF_WIDTH = 0.01
 
 # The frames of one pass (thinkbook section 8).
 FRAMES_PER_PASS = 2000
+
+REPOSITORY = Path(__file__).resolve().parents[2]
 
 # Loose bounds that hold for a pass of 2000 frames.
 HIGH_BOUND_OF_NO_LOSS = 0.01
@@ -131,6 +134,25 @@ def test_a_loss_quantity_carries_the_derived_label() -> None:
 def test_the_schema_loads() -> None:
     """The writer reaches the schema of the format."""
     assert load_schema()["title"] == "Bolis run record"
+
+
+def test_the_package_carries_the_schema_of_the_repository() -> None:
+    """The copy in the package equals the normative file, byte for byte.
+
+    The case reads the package that the test imports, so it also covers an
+    installed wheel.
+    """
+    packaged = Path(bolis.record.__file__).parent / "schema" / "run-record.schema.json"
+    normative = REPOSITORY / "schema" / "run-record.schema.json"
+
+    assert packaged.read_bytes() == normative.read_bytes()
+
+
+def test_the_package_carries_the_license_of_the_repository() -> None:
+    """The copy that the wheel takes equals the license of the repository."""
+    packaged = REPOSITORY / "host" / "LICENSE"
+
+    assert packaged.read_bytes() == (REPOSITORY / "LICENSE").read_bytes()
 
 
 def test_a_complete_record_passes_the_check() -> None:
