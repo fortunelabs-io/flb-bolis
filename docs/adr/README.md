@@ -81,3 +81,4 @@ A later record can amend an accepted record by adding to it, which leaves the am
 | 2026-12-26 | [The RSSI of a pass that received no packet](./2026-12-26-the-rssi-of-a-pass-without-packets.md) | Accepted |
 | 2026-12-26 | [The reset of a node during a run](./2026-12-26-the-reset-of-a-node-during-a-run.md) | Accepted |
 | 2026-12-26 | [The read-back values of an invalid attempt](./2026-12-26-the-read-back-of-an-invalid-attempt.md) | Accepted |
+| 2026-12-28 | [The options that leave the run command](./2026-12-28-the-options-that-leave-the-run-command.md) | Accepted |

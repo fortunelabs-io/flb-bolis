@@ -1246,7 +1246,6 @@ def record_of(entries: list[dict[str, Any]]) -> dict[str, Any]:
             ended_at="2026-11-13T09:04:00Z",
             bolis_version="0.1.0",
             mode=BROADCAST,
-            plan_name="default",
             seed=2196111516,
         ),
         "firmware": build_firmware(hello()),
@@ -1292,7 +1291,6 @@ def test_a_stopped_run_states_why() -> None:
         ended_at="2026-11-13T09:01:00Z",
         bolis_version="0.1.0",
         mode=BROADCAST,
-        plan_name="default",
         seed=1,
         stopped_reason="the sender answered no stats command.",
     )

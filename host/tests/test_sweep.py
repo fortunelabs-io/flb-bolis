@@ -7,7 +7,6 @@ from bolis.sweep import (
     BolisSweepError,
     Variable,
     airtime_us,
-    build_grid_plan,
     build_plan,
     pass_airtime_s,
     payload_bytes_for_limit,
@@ -32,7 +31,6 @@ ROUND_COUNT = 3
 ROUND_CELL_COUNT = 36
 SWEPT_CELL_COUNT = 90
 BASELINE_REPEAT_COUNT = 18
-GRID_PLAN_CELL_COUNT = 968
 BASELINE_REPEAT_POSITIONS = tuple(range(5, 108, 6))
 EXPECTED_FRAMES_PER_CELL = 2000
 PAYLOAD_MIN_BYTES = 14
@@ -109,19 +107,10 @@ def test_build_plan_rejects_an_invalid_user_baseline() -> None:
         build_plan(bad, PAYLOAD_LIMIT_BYTES_V2, seed=1)
 
 
-def test_build_grid_plan_rejects_an_invalid_user_baseline() -> None:
-    """The grid builder validates its baseline on the same terms."""
-    bad = Baseline(channel=99, power_set_value=7, payload_bytes=1)
-    with pytest.raises(BolisSweepError):
-        build_grid_plan(bad, PAYLOAD_LIMIT_BYTES_V2, seed=1)
-
-
-def test_both_plans_state_the_frames_each_cell_sends() -> None:
-    """Each plan carries the 2000 frames per cell that decision 4 states."""
+def test_the_plan_states_the_frames_each_cell_sends() -> None:
+    """The plan carries the 2000 frames per cell that decision 4 states."""
     plan = build_plan(None, PAYLOAD_LIMIT_BYTES_V2, seed=1)
-    grid = build_grid_plan(None, PAYLOAD_LIMIT_BYTES_V2, seed=1)
     assert plan.frames_per_cell == EXPECTED_FRAMES_PER_CELL
-    assert grid.frames_per_cell == EXPECTED_FRAMES_PER_CELL
 
 
 def test_build_plan_has_108_cells_for_either_payload_limit() -> None:
@@ -153,14 +142,6 @@ def test_build_plan_visits_every_condition_once_in_each_round() -> None:
     assert rounds[0] != rounds[1]
     assert rounds[1] != rounds[2]
     assert rounds[0] != rounds[2]
-
-
-def test_build_grid_plan_visits_each_cell_once_with_no_repeat() -> None:
-    """The grid keeps one visit per cell, and no cell repeats the baseline."""
-    plan = build_grid_plan(None, PAYLOAD_LIMIT_BYTES_V2, seed=1)
-    assert len(plan.cells) == GRID_PLAN_CELL_COUNT
-    assert len(set(plan.cells)) == GRID_PLAN_CELL_COUNT
-    assert all(cell.variable is Variable.GRID for cell in plan.cells)
 
 
 def test_build_plan_sweeps_every_channel_the_country_code_allows() -> None:
@@ -236,28 +217,6 @@ def test_build_plan_uses_the_user_baseline_when_one_is_given() -> None:
     plan = build_plan(user_baseline, PAYLOAD_LIMIT_BYTES_V2, seed=8)
     assert plan.baseline == user_baseline
     assert plan.is_fallback_baseline is False
-
-
-def test_build_grid_plan_has_968_cells() -> None:
-    """The full grid visits 11 channels by 11 power levels by 8 payloads."""
-    grid = build_grid_plan(None, PAYLOAD_LIMIT_BYTES_V2, seed=6)
-    assert len(grid.cells) == GRID_PLAN_CELL_COUNT
-
-
-def test_build_grid_plan_visits_every_combination_exactly_once() -> None:
-    """The full grid visits every combination once: none missing, none repeated."""
-    grid = build_grid_plan(None, PAYLOAD_LIMIT_BYTES_V2, seed=6)
-    seen = {
-        (cell.channel, cell.power_set_value, cell.payload_bytes) for cell in grid.cells
-    }
-    expected = {
-        (channel, power, payload)
-        for channel in EXPECTED_CHANNELS
-        for power in EXPECTED_POWER_SET_VALUES
-        for payload in EXPECTED_PAYLOAD_BYTES_V2
-    }
-    assert seen == expected
-    assert len(grid.cells) == len(seen)
 
 
 @pytest.mark.parametrize(("frame_bytes", "airtime_ms"), [(250, 2.54), (1470, 12.58)])

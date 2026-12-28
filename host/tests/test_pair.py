@@ -23,8 +23,13 @@ from examples import (
 
 from bolis.cli import main
 from bolis.pair import BolisPairError, format_verdict, judge_pair
-from bolis.record import BolisRecordError, loss_quantity, read_record
-from bolis.sweep import build_plan
+from bolis.record import (
+    BolisRecordError,
+    loss_quantity,
+    read_record,
+    validate_record,
+)
+from bolis.sweep import build_plan, payload_bytes_for_limit
 
 DATA = Path(__file__).parent / "data"
 RUN_1 = DATA / "bolis-1.json"
@@ -75,7 +80,12 @@ def loss_near(ratio: float) -> dict[str, Any]:
 
 
 def run_record(
-    run_id: int, pair_run_id: int, day: str, *, baseline_loss: float = 0.001
+    run_id: int,
+    pair_run_id: int,
+    day: str,
+    *,
+    baseline_loss: float = 0.001,
+    payload_limit_bytes: int = 1470,
 ) -> dict[str, Any]:
     """Builds the record of a full default plan that names one variable.
 
@@ -86,6 +96,8 @@ def run_record(
         pair_run_id: The run ID of the other run of the pair.
         day: The day on which the run started, in UTC.
         baseline_loss: The loss ratio of every other cell.
+        payload_limit_bytes: The packet payload limit that the payload list
+            follows, 250 or 1470.
 
     Returns:
         The record.
@@ -97,9 +109,13 @@ def run_record(
         started_at=f"{day}T09:00:00Z",
         ended_at=f"{day}T09:13:00Z",
     )
+    document["setup"]["payload_list_bytes"]["value"] = list(
+        payload_bytes_for_limit(payload_limit_bytes)
+    )
     template = document["cells"][0]
     document["cells"] = []
-    for cell_id, planned in enumerate(build_plan(None, 1470, seed=run_id).cells):
+    plan = build_plan(None, payload_limit_bytes, seed=run_id)
+    for cell_id, planned in enumerate(plan.cells):
         entry = copy.deepcopy(template)
         entry["cell_id"] = cell_id
         entry["condition"].update(
@@ -170,6 +186,21 @@ def test_a_pair_that_meets_the_three_conditions_passes() -> None:
     assert verdict.passed
     assert verdict.first.moved == verdict.second.moved == ("channel",)
     assert verdict.first.short_conditions == ()
+
+
+def test_a_stored_pair_with_the_list_for_250_bytes_gets_a_verdict() -> None:
+    """No run writes that payload list, and a stored record can state it."""
+    first = run_record(7, 8, "2026-12-28", payload_limit_bytes=250)
+    second = run_record(8, 7, "2026-12-29", payload_limit_bytes=250)
+    for document in (first, second):
+        validate_record(document)
+
+    verdict = judge_pair(first, second)
+
+    assert verdict.passed
+    # The baseline payload of 128 bytes is a size of that list, so it is not a
+    # swept condition.
+    assert verdict.first.condition_count == SWEPT_CONDITIONS - 1
 
 
 def test_the_order_of_the_records_does_not_change_the_verdict() -> None:

@@ -1,9 +1,8 @@
 """The sweep cell plan (decision 2026-10-01-local-one-variable-sweep.md).
 
-Builds the ordered sequence of cells that one pass of a run visits: the
-default plan varies one variable at a time around a baseline, and the grid
-plan visits every combination (thinkbook section 8). Both plans shuffle
-their cells with a recorded seed. The default plan visits each condition in
+Builds the ordered sequence of cells that one pass of a run visits. The plan
+varies one variable at a time around a baseline (thinkbook section 8), and it
+shuffles its cells with a recorded seed. It visits each condition in
 VISITS_PER_CONDITION rounds, each in its own order (decision
 2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md), and it repeats
 the baseline cell after every BASELINE_REPEAT_INTERVAL cells to track drift.
@@ -45,10 +44,14 @@ POWER_DBM: dict[int, int] = {
     80: 20,
 }
 
-# The packet payload limit L, in bytes (thinkbook section 3.1). L_V1 selects
-# the v1.0 payload list with --limit 250. L_V2 is the default. The limit
-# reaches this module as an int, because it arrives from the command line,
-# so payload_bytes_for_limit checks it at run time.
+# The name of the plan in the run section of a record. Every run follows this
+# plan (decision 2026-12-28-the-options-that-leave-the-run-command.md).
+DEFAULT_PLAN = "default"
+
+# The packet payload limit L, in bytes (thinkbook section 3.1). Every run
+# follows the v2.0 limit. The v1.0 limit stays, because bolis pair reads a
+# stored record with the v1.0 payload list (decision
+# 2026-12-28-the-options-that-leave-the-run-command.md).
 PAYLOAD_LIMIT_BYTES_V1 = 250
 PAYLOAD_LIMIT_BYTES_V2 = 1470
 
@@ -105,15 +108,12 @@ class Variable(Enum):
     """The variable a cell varies away from the baseline.
 
     BASELINE marks the baseline cell itself, including every drift repeat.
-    GRID marks a cell of the full factorial grid, which varies every
-    variable at once and attributes loss to no single one of them.
     """
 
     BASELINE = "baseline"
     CHANNEL = "channel"
     POWER = "power"
     PAYLOAD = "payload"
-    GRID = "grid"
 
 
 @dataclass(frozen=True)
@@ -454,58 +454,6 @@ def build_plan(
     cells: list[Cell] = []
     for _ in range(VISITS_PER_CONDITION):
         cells.extend(build_round(baseline, payload_limit_bytes, generator))
-    return CellPlan(
-        baseline=baseline,
-        is_fallback_baseline=is_fallback_baseline,
-        payload_limit_bytes=payload_limit_bytes,
-        seed=seed,
-        frames_per_cell=FRAMES_PER_CELL,
-        cells=tuple(cells),
-    )
-
-
-def build_grid_plan(
-    user_baseline: Baseline | None, payload_limit_bytes: int, seed: int
-) -> CellPlan:
-    """Builds the full factorial grid cell plan, which the user selects (decision 4).
-
-    Visits every combination of channel, transmit power, and payload. A grid
-    cell varies every variable at once, so the plan attributes loss to no
-    single one of them. The grid carries no baseline repeat: thinkbook
-    section 8 states its cell count as the exact product of its three
-    variable counts, with no drift band added.
-
-    Args:
-        user_baseline: The user's channel, power, and payload, or None to use
-            the fallback baseline. The run record states this baseline even
-            though no grid cell holds it fixed.
-        payload_limit_bytes: The packet payload limit L: 250 or 1470.
-        seed: The seed that shuffles the cell order. The caller records this
-            seed so the order is reproducible.
-
-    Returns:
-        The cell plan, with 11 x 11 x 8 = 968 cells.
-
-    Raises:
-        BolisSweepError: payload_limit_bytes is neither 250 nor 1470, or
-            user_baseline holds a value outside the swept range.
-    """
-    baseline, is_fallback_baseline = resolve_baseline(user_baseline)
-    payload_points = payload_bytes_for_limit(payload_limit_bytes)
-    cells = [
-        Cell(
-            channel=channel,
-            power_set_value=power_set_value,
-            payload_bytes=payload_bytes,
-            variable=Variable.GRID,
-        )
-        for channel in CHANNELS
-        for power_set_value in POWER_SET_VALUES
-        for payload_bytes in payload_points
-    ]
-    # See the comment above the shuffle in build_plan: the seed is not a
-    # secret, so Bandit's S311 does not apply.
-    random.Random(seed).shuffle(cells)  # noqa: S311
     return CellPlan(
         baseline=baseline,
         is_fallback_baseline=is_fallback_baseline,
