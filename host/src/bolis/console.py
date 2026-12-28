@@ -45,6 +45,8 @@ from bolis.report import (
     QUANTITY_TITLES,
     Finding,
     PassResult,
+    is_without_packets,
+    other_packets,
     pass_result,
     passes_of,
     percent,
@@ -737,7 +739,8 @@ def result_lines(document: Mapping[str, Any], end: RunEnd) -> list[str]:
     }
     # A run without a result on any pass failed, although its sweep ended.
     has_result = any(
-        result.finding is not Finding.TOO_FEW_VISITS for result in results.values()
+        result.finding not in {Finding.TOO_FEW_VISITS, Finding.NO_PACKETS}
+        for result in results.values()
     )
     lines = [
         f"{'Success' if has_result else 'Failed'}: the sweep finished in "
@@ -752,7 +755,16 @@ def result_lines(document: Mapping[str, Any], end: RunEnd) -> list[str]:
             quantity = QUANTITY_TITLES[PASS_QUANTITY[name]]
             lines.append(f"{name.capitalize()} pass, {quantity}")
         lines += [f"Result: {_finding_text(result)}", *_result_rows(result), ""]
-    return [*lines, *_file_lines(end), "", *_next_lines(document["run"], end)]
+    if not is_without_packets(cells):
+        return [*lines, *_file_lines(end), "", *_next_lines(document["run"], end)]
+    return [
+        *lines,
+        *_other_packet_lines(cells),
+        *_file_lines(end),
+        "",
+        "Next: check the antenna of each board and the distance between the boards.",
+        "Then start the run again.",
+    ]
 
 
 def stopped_lines(end: RunEnd, interrupted_cell_id: int | None) -> list[str]:
@@ -786,8 +798,26 @@ def _count_valid_cells(cells: Sequence[Mapping[str, Any]]) -> int:
     return len({cell_id for cell_id, _name in standing} - invalid)
 
 
+def _other_packet_lines(cells: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Builds the lines that state the packets outside packets_received.
+
+    The counts cover the whole run, so they stand below the last pass.
+    """
+    counts = other_packets(cells)
+    if not counts:
+        return []
+    return [
+        "Over all valid passes, the receiver counted these packets, which do not",
+        "count as received.",
+        *(f"  {title}  {count} [derived]" for title, count in counts),
+        "",
+    ]
+
+
 def _finding_text(result: PassResult) -> str:
     """States in one sentence which variables moved loss on one pass."""
+    if result.finding is Finding.NO_PACKETS:
+        return "none, because the receiver counted no packet as received."
     if result.finding is Finding.TOO_FEW_VISITS:
         return f"none, because no condition holds {VISITS_PER_CONDITION} valid visits."
     if result.finding is Finding.NOT_MOVED:

@@ -5,6 +5,7 @@ and no case reaches a network, which specification section 7 requires of the
 whole package.
 """
 
+import copy
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -17,6 +18,7 @@ from examples import (
     configured,
     declared,
     derived,
+    empty_every_pass,
     histogram,
     measured,
     receiver_counters,
@@ -40,6 +42,7 @@ from bolis.report import (
     baseline_interval,
     cell_variable,
     drift_band,
+    is_without_packets,
     moved_loss,
     percent,
     render,
@@ -469,6 +472,48 @@ def test_the_report_of_a_grid_run_names_no_variable() -> None:
     assert "this report names no variable" in page
     assert "These variables moved loss" not in page
     assert "fewer than 3 valid visits" not in page
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        pytest.param(document_with(two_channels(LOW_LOSSES, LOW_LOSSES)), id="default"),
+        pytest.param(document_with([cell(0)]), id="too few visits"),
+        pytest.param(document_with([cell(0)], plan="grid"), id="stored grid"),
+    ],
+)
+def test_the_finding_without_packets_precedes_every_other_one(
+    document: dict[str, Any],
+) -> None:
+    """A run without received packets reads the same for each plan and count."""
+    document = copy.deepcopy(document)
+    empty_every_pass(document)
+    validate_record(document)
+
+    page = render(document, RECORD_NAME)
+
+    assert "The receiver counted no packet as received in this run" in page
+    for other in ("moved loss on this pass", "The grid plan", "No condition holds"):
+        assert other not in page
+
+
+def test_a_unicast_pass_with_packets_keeps_the_present_rules() -> None:
+    """The rule reads both passes of a run together."""
+    document = document_with([cell(0)], mode="unicast")
+    empty_every_pass(document)
+    document["cells"].append(cell(0, unicast=True))
+
+    assert not is_without_packets(document["cells"])
+
+
+def test_an_invalid_attempt_does_not_change_the_finding() -> None:
+    """The rule reads the valid passes, and a run needs one of them."""
+    assert not is_without_packets([cell(0, valid=False)])
+
+    document = document_with(with_failed_attempts([cell(0), cell(1)]))
+    empty_every_pass(document)
+
+    assert is_without_packets(document["cells"])
 
 
 def test_the_report_states_the_claim_limit_and_the_three_limits() -> None:

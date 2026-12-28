@@ -831,6 +831,109 @@ def test_a_cell_that_received_no_packet_does_not_stop_the_run(
     assert empty[0]["first_attempt_loss"]["ratio"]["value"] == 1.0
 
 
+def empty_replies(
+    count: int = EXPECTED_DEFAULT_PLAN_CELL_COUNT, **counters: int
+) -> dict[tuple[str, str, object], dict[str, object]]:
+    """Scripts a receiver that receives no packet in the first cells of a run.
+
+    Args:
+        count: The cells without packets, counting from cell 0.
+        counters: The counters of each such cell that differ from 0.
+    """
+    empty = {**receiver_counters_without_packets(), **counters}
+    return {("receiver", "stats", cell_id): empty for cell_id in range(count)}
+
+
+@pytest.mark.parametrize("quiet", [False, True])
+@pytest.mark.parametrize("mode", ["broadcast", "unicast"])
+def test_a_run_without_packets_states_a_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    mode: str,
+    *,
+    quiet: bool,
+) -> None:
+    """The first line states Failed, and the terminal and the report agree."""
+    attach_fake_nodes(monkeypatch, replies=empty_replies())
+    options = ["--quiet"] if quiet else []
+
+    status = main(["run", *PORTS, "--out", str(tmp_path), "--mode", mode, *options])
+
+    # The sweep reached the end of its plan, so no error stopped it.
+    assert status == 0
+    printed = capsys.readouterr().out
+    first, *_ = printed.splitlines()
+    assert first.startswith("Failed: the sweep finished in ")
+    assert first.endswith("108 of 108 cells are valid.")
+    finding = "Result: none, because the receiver counted no packet as received."
+    assert printed.count(finding) == (1 if mode == "broadcast" else 2)
+    assert "moved loss" not in printed
+    assert "Success" not in printed
+    assert "Next: check the antenna of each board and the distance" in printed
+    assert "--pair" not in printed
+
+    # The read checks the record against the schema.
+    assert read_only_record(tmp_path)["run"]["status"] == "complete"
+    (report,) = tmp_path.glob("*.html")
+    page = report.read_text(encoding="utf-8")
+    assert "The receiver counted no packet as received in this run" in page
+    assert "No variable moved loss" not in page
+
+
+@pytest.mark.parametrize("mode", ["broadcast", "unicast"])
+def test_one_cell_with_packets_keeps_the_present_rules(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    mode: str,
+) -> None:
+    """The finding needs a run in which every valid pass is empty."""
+    empty = empty_replies(EXPECTED_DEFAULT_PLAN_CELL_COUNT - 1)
+    attach_fake_nodes(monkeypatch, replies=empty)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path), "--mode", mode]) == 0
+
+    printed = capsys.readouterr().out
+    assert printed.startswith("Success: the sweep finished in ")
+    assert "Result: no variable moved loss." in printed
+    assert "no packet as received" not in printed
+
+
+def test_a_run_without_packets_states_the_packets_that_did_arrive(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """The terminal and the report state one sum for each counter above 0."""
+    attach_fake_nodes(
+        monkeypatch, replies=empty_replies(corrupt_packets=2, foreign_packets=1)
+    )
+
+    assert main(["run", *PORTS, "--out", str(tmp_path)]) == 0
+
+    printed = capsys.readouterr().out
+    (report,) = tmp_path.glob("*.html")
+    page = re.sub(r"<[^>]+>", "", report.read_text(encoding="utf-8"))
+    for title, count in (("Foreign", 108), ("Corrupt", 216)):
+        assert f"  {title} packets  {count} [derived]\n" in printed
+        assert f"{title} packets: {count}[derived]." in page
+    assert "Dropped packets" not in printed
+    assert "Dropped packets" not in page
+
+
+def test_a_stopped_run_without_packets_states_it_in_the_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The report of a partial record states the finding of its valid passes."""
+    attach_fake_nodes(monkeypatch, replies=empty_replies(), interrupted_go=41)
+
+    assert main(["run", *PORTS, "--out", str(tmp_path)]) == INTERRUPTED
+
+    (report,) = tmp_path.glob("*.html")
+    page = report.read_text(encoding="utf-8")
+    assert "This run stopped before the end of its plan." in page
+    assert "The receiver counted no packet as received in this run" in page
+
+
 def cell_reply() -> dict[str, object]:
     """Builds the read-back values that a receiver states for one cell."""
     return {"channel": 1, "payload_bytes": 128, "power_set_value_read_back": 44}
@@ -1076,6 +1179,7 @@ def test_the_live_lines_disappear_at_the_end_and_after_a_ctrl_c(
     ("script", "stream", "color", "start"),
     [
         ({}, "stdout", "32", "Success: the sweep finished in "),
+        ({"replies": empty_replies()}, "stdout", "31", "Failed: the sweep finished"),
         ({"refuse_cell_from": 2}, "stderr", "31", "Failed: the run stopped in cell 3"),
         ({"interrupted_go": 41}, "stdout", "33", "Stopped by the user in cell 41."),
         ({"interrupted_go": 1}, "stderr", "33", "Stopped by the user. No cell "),
@@ -1085,7 +1189,7 @@ def test_the_live_lines_disappear_at_the_end_and_after_a_ctrl_c(
 def test_the_end_of_a_run_states_and_colors_its_outcome(  # noqa: PLR0913, PLR0917
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    script: dict[str, int],
+    script: dict[str, Any],
     stream: str,
     color: str,
     start: str,

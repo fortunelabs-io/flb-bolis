@@ -3,7 +3,9 @@
 A result counts as reproduced when a verification pair of two runs passes
 (decision 2026-10-01-reproducibility-verification.md). This module reads the
 two run records and computes the three conditions of the pass test (decision
-2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md). It takes the
+2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md). A pair that holds a
+run without received packets does not pass, whatever the three conditions state
+(decision 2026-12-29-a-run-without-received-packets.md). The module takes the
 baseline loss interval, the visits, and the variables that moved loss from
 bolis.report, so a verdict and a report cannot state two values for one
 record.
@@ -29,6 +31,7 @@ from bolis.report import (
     baseline_interval,
     cell_variable,
     condition_visits,
+    is_without_packets,
     moved_loss,
     percent,
 )
@@ -87,6 +90,8 @@ class PairRun:
         short_conditions: Each swept condition of the plan that holds fewer
             than VISITS_PER_CONDITION valid visits.
         moved: The variables that moved loss, in the order of VARIABLES.
+        is_without_packets: Whether the receiver counted no packet as received
+            in any valid pass of the run.
     """
 
     run_id: int
@@ -95,6 +100,7 @@ class PairRun:
     condition_count: int
     short_conditions: tuple[ShortCondition, ...]
     moved: tuple[str, ...]
+    is_without_packets: bool
 
 
 @dataclass(frozen=True)
@@ -109,7 +115,8 @@ class PairVerdict:
         intervals_overlap: Whether the two baseline loss intervals overlap. A
             run without an interval makes this False.
         lists_identical: Whether the two runs name the same variables, or None
-            when visits_met is False and the lists are not comparable.
+            when the lists are not comparable. That holds when visits_met is
+            False or when a run counted no packet as received.
     """
 
     first: PairRun
@@ -194,6 +201,7 @@ def _read_run(document: Mapping[str, Any]) -> PairRun:
         moved=tuple(
             entry["variable"] for entry in moved_loss(cells, baseline, PAIR_PASS)
         ),
+        is_without_packets=is_without_packets(cells),
     )
 
 
@@ -291,12 +299,17 @@ def judge_pair(one: Mapping[str, Any], other: Mapping[str, Any]) -> PairVerdict:
     first_run = _read_run(first)
     second_run = _read_run(second)
     visits_met = not first_run.short_conditions and not second_run.short_conditions
+    # A run without received packets can name no variable, so its empty list
+    # equals no other list.
+    comparable = visits_met and not (
+        first_run.is_without_packets or second_run.is_without_packets
+    )
     return PairVerdict(
         first=first_run,
         second=second_run,
         visits_met=visits_met,
         intervals_overlap=_overlap(first_run.interval, second_run.interval),
-        lists_identical=first_run.moved == second_run.moved if visits_met else None,
+        lists_identical=first_run.moved == second_run.moved if comparable else None,
     )
 
 
@@ -346,14 +359,20 @@ def format_verdict(verdict: PairVerdict) -> str:
     """
     runs = (verdict.first, verdict.second)
     met = {True: "met", False: "not met"}
-    lists = (
-        "not compared, because a run holds too few visits"
-        if verdict.lists_identical is None
-        else met[verdict.lists_identical]
-    )
+    if verdict.lists_identical is not None:
+        lists = met[verdict.lists_identical]
+    elif verdict.visits_met:
+        lists = "not compared, because a run counted no packet as received"
+    else:
+        lists = "not compared, because a run holds too few visits"
     lines = [
         f"Verdict: the pair of run {verdict.first.run_id} and run "
         f"{verdict.second.run_id} {'passes' if verdict.passed else 'does not pass'}.",
+        *(
+            f"Reason: the receiver of run {run.run_id} counted no packet as received."
+            for run in runs
+            if run.is_without_packets
+        ),
         "",
         *(f"Run {run.run_id} started at {run.started_at}." for run in runs),
         "",

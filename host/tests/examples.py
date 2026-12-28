@@ -6,6 +6,8 @@ builders sit here rather than in either module.
 
 from typing import Any
 
+from bolis.record import loss_quantity
+
 # The histogram of every pass holds sixteen bins (record
 # docs/adr/2026-11-11-control-line-command-fields.md).
 EXPECTED_BINS = 16
@@ -100,6 +102,24 @@ def receiver_counters_without_packets() -> dict[str, Any]:
     for key in RSSI_KEYS:
         del counters[key]
     return counters
+
+
+def empty_every_pass(document: dict[str, Any]) -> None:
+    """Changes a record so that the receiver counted no packet in a valid pass.
+
+    Every loss quantity of such a pass is a whole loss, as the host computes it.
+
+    Args:
+        document: The record to change.
+    """
+    for entry in document["cells"]:
+        if not entry["valid"]:
+            continue
+        sent = int(entry["sender"]["packets_sent"]["value"])
+        entry["receiver"] = receiver_counters_without_packets()
+        for key in ("first_attempt_loss", "post_retry_loss", "message_loss"):
+            if key in entry:
+                entry[key] = loss_quantity(sent, sent)
 
 
 def record() -> dict[str, Any]:
