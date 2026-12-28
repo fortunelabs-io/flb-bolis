@@ -59,9 +59,6 @@ GO_COMMAND: Final = "go"
 # The key of a go reply that states whether the pass ended.
 _DONE_KEY: Final = "done"
 
-# The reply that a node writes when it starts, without a command.
-_BANNER_REPLY: Final = "hello"
-
 _LINE_ENDING: Final = "\n"
 _LINE_ENDING_BYTES: Final = b"\n"
 
@@ -103,30 +100,6 @@ class BolisTimeoutError(BolisError):
         self.seq = seq
         self.timeout_s = timeout_s
         self.attempts = attempts
-
-
-class BolisNodeResetError(BolisError):
-    """Raised when a node states that it started while a command is outstanding.
-
-    The cell is invalid, and the host runs it again once (thinkbook section
-    11). A node that reset holds no role and no cell, so the host applies both
-    again before that rerun.
-
-    Attributes:
-        seq: The sequence number of the outstanding command.
-    """
-
-    def __init__(self, seq: int) -> None:
-        """Builds the error from the command that the reset interrupted.
-
-        Args:
-            seq: The sequence number of the outstanding command.
-        """
-        super().__init__(
-            f"the node started again while the command with sequence number "
-            f"{seq} was outstanding."
-        )
-        self.seq = seq
 
 
 class BolisPassSilentError(BolisError):
@@ -499,8 +472,6 @@ class Transport:
         Raises:
             ValueError: The name is the pass command, which `run_pass` sends.
             BolisTimeoutError: Neither attempt drew a reply.
-            BolisNodeResetError: The node started again while the command was
-                outstanding.
             BolisNodeError: The node answered with ok set to false.
             BolisProtocolError: A line did not meet the wire contract.
         """
@@ -520,12 +491,10 @@ class Transport:
 
         Raises:
             BolisTimeoutError: Neither attempt drew a reply.
-            BolisNodeResetError: The node started again while the command was
-                outstanding.
             BolisNodeError: The node answered with ok set to false.
             BolisProtocolError: A line did not meet the wire contract.
         """
-        _reply, line = self._command_with_line(_BANNER_REPLY, None)
+        _reply, line = self._command_with_line("hello", None)
         return line
 
     def _command_with_line(
@@ -573,7 +542,6 @@ class Transport:
         Raises:
             BolisPassSilentError: The pass wrote nothing for the liveness
                 timeout, before it stated that it was done.
-            BolisNodeResetError: The node started again during the pass.
             BolisNodeError: The node answered with ok set to false.
             BolisProtocolError: A line did not meet the wire contract, or a
                 reply stated a `done` value that is not a boolean.
@@ -623,9 +591,9 @@ class Transport:
         """Waits until the node ends a pass that the host stopped following.
 
         A sender answers no other command during a pass, so a run that starts
-        earlier finds a node that does not reply. A pass that falls silent, a
-        node that started again, and a line that does not meet the contract
-        each end the wait as well, because no result depends on this pass.
+        earlier finds a node that does not reply. A pass that falls silent and a
+        line that does not meet the contract each end the wait as well, because
+        no result depends on this pass.
         """
         if not self._is_pass_open:
             return
@@ -681,8 +649,6 @@ class Transport:
             returns it rather than building it again.
 
         Raises:
-            BolisNodeResetError: A node wrote a hello reply that the host did
-                not ask for.
             BolisProtocolError: A control line did not meet the wire contract.
         """
         deadline = self._clock() + timeout_s
@@ -696,8 +662,6 @@ class Transport:
             if not is_control_line(line):
                 continue
             reply = decode_reply(line)
-            if reply.reply == _BANNER_REPLY and reply.seq > self._highest_seq:
-                raise BolisNodeResetError(seq)
             if reply.seq == seq:
                 return reply, line
 

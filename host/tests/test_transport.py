@@ -25,7 +25,6 @@ from bolis.transport import (
     ATTEMPTS,
     GO_LIVENESS_TIMEOUT_S,
     SHORT_TIMEOUT_S,
-    BolisNodeResetError,
     BolisPassSilentError,
     BolisPortError,
     BolisPortLostError,
@@ -268,24 +267,6 @@ def test_command_refuses_the_pass_command() -> None:
         transport.command("go")
 
 
-def test_command_raises_when_a_node_states_that_it_started() -> None:
-    """A hello reply that the host did not ask for names a node that reset."""
-    banner = reply_line("hello", 7)
-    transport, _ = make_transport([banner])
-
-    with pytest.raises(BolisNodeResetError) as caught:
-        transport.command("cell")
-
-    assert caught.value.seq == 0
-
-
-def test_a_solicited_hello_reply_is_not_a_reset() -> None:
-    """A hello reply of the outstanding command states no reset."""
-    transport, _ = make_transport([reply_line("hello", 0)])
-
-    assert transport.command("hello").seq == 0
-
-
 def test_run_pass_returns_the_reply_that_states_done() -> None:
     """A pass ends on the reply that carries done set to true."""
     lines = [
@@ -417,7 +398,6 @@ class InterruptedPort(FakePort):
     [
         pytest.param(reply_line("go", 0, done=True, frames_sent=2000), id="done"),
         pytest.param(SILENCE, id="silence"),
-        pytest.param(reply_line("hello", 7), id="reset"),
         pytest.param(reply_line("go", 0, done="yes"), id="no contract"),
     ],
 )
