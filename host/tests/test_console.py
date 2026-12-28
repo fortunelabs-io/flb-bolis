@@ -104,6 +104,13 @@ BAR = re.compile(rf"\[[#-]{{{BAR_POSITIONS}}}\]")
 BAR_COLUMNS = BAR_POSITIONS + 2
 
 
+# The output directory of the cases. Windows prints it with backslashes, so an
+# expected text takes the path from here and never states it.
+OUT = Path("/home/user/bolis-runs")
+REPORT = OUT / "bolis-3.html"
+RECORD = OUT / "bolis-3.json"
+
+
 class FakeClock:
     """A monotonic clock that a case moves."""
 
@@ -205,7 +212,7 @@ def header(*, has_geometry: bool = True, passes: tuple[str, ...] = BROADCAST) ->
             receiver=HELLO,
             plan=plan(),
             pass_names=passes,
-            out=Path("/home/user/bolis-runs"),
+            out=OUT,
             has_geometry=has_geometry,
         ),
         BENCH_RUN_S,
@@ -256,7 +263,7 @@ def test_the_header_states_the_run_before_its_first_cell() -> None:
         "  Baseline   channel 1, 11 dBm (set 44), 128 bytes",
         "  Plan       108 cells of 2000 frames, broadcast, seed 614541017",
         "  Time       about 14 min",
-        "  Output     /home/user/bolis-runs",
+        f"  Output     {OUT}",
         "Do not move the boards during the sweep.",
     ):
         assert line in text.split("\n")
@@ -909,17 +916,14 @@ def test_a_condition_names_the_variable_under_test(
     assert format_condition(Cell(6, 44, 2940, variable)) == text
 
 
-OUT = Path("/home/user/bolis-runs")
-
-
 def run_end(*, pair_record: Path | None = None) -> RunEnd:
     """Builds what the terminal states beside the record of a default run."""
     return RunEnd(
         cell_count=108,
         finished_count=40,
         duration_s=816.2,
-        record=OUT / "bolis-3.json",
-        report=OUT / "bolis-3.html",
+        record=RECORD,
+        report=REPORT,
         pair_record=pair_record,
     )
 
@@ -946,8 +950,8 @@ def test_the_end_of_a_run_reads_as_the_specification_states() -> None:
         "  Baseline loss interval  0.4% to 0.6% [derived]\n"
         "  Drift band              0.2% [derived]\n"
         "\n"
-        "Report  /home/user/bolis-runs/bolis-3.html\n"
-        "Record  /home/user/bolis-runs/bolis-3.json\n"
+        f"Report  {REPORT}\n"
+        f"Record  {RECORD}\n"
         "\n"
         "Next: open the report. To check that a result repeats, make two runs that\n"
         "name each other with --run-id and --pair, on two days (UTC)."
@@ -1074,12 +1078,9 @@ def test_the_next_step_of_a_pair_follows_the_other_run() -> None:
     assert "The pair also needs run 4." in waiting
     assert "--run-id 4 --pair 3." in waiting
 
-    judged = shown(document, pair_record=OUT / "bolis-4.json")
-    assert judged.endswith(
-        "Then judge the pair:\n"
-        "  bolis pair /home/user/bolis-runs/bolis-3.json "
-        "/home/user/bolis-runs/bolis-4.json"
-    )
+    other = OUT / "bolis-4.json"
+    judged = shown(document, pair_record=other)
+    assert judged.endswith(f"Then judge the pair:\n  bolis pair {RECORD} {other}")
 
 
 def test_the_end_of_a_stopped_run_states_what_is_saved() -> None:
@@ -1088,8 +1089,8 @@ def test_the_end_of_a_stopped_run_states_what_is_saved() -> None:
 
     assert lines == [
         "Stopped by the user in cell 41. 40 of 108 cells are saved.",
-        "Report  /home/user/bolis-runs/bolis-3.html",
-        "Record  /home/user/bolis-runs/bolis-3.json",
+        f"Report  {REPORT}",
+        f"Record  {RECORD}",
         "This run is incomplete. Use a complete run for a verification pair.",
     ]
     assert stopped_lines(run_end(), None)[0] == "40 of 108 cells are saved."
@@ -1165,6 +1166,9 @@ def test_the_start_shows_the_logo_on_a_terminal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The logo is light navy blue, and NO_COLOR removes the color."""
+    # On Windows, rich asks the console of the process for its colors and reads
+    # no variable, so the result would depend on the machine that runs the case.
+    monkeypatch.setattr("rich.console.WINDOWS", False)
     monkeypatch.setenv("TERM", "xterm-256color")
     monkeypatch.setenv("COLORTERM", "truecolor")
     monkeypatch.delenv("NO_COLOR", raising=False)

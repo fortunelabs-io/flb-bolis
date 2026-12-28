@@ -59,12 +59,10 @@ OTHER_DIRECTORY: Final = "Name another directory with --out, and run the command
 # (thinkbook section 9).
 RECORD_NAME_PATTERN: Final = re.compile(r"^bolis-([0-9]+)\.json$")
 
-# The schema sits at the repository root, which an installed package does not
-# carry. The loader reads a copy inside the package first, so a later change
-# that ships one needs no change here.
-_SCHEMA_NAME: Final = "run-record.schema.json"
-_PACKAGE_SCHEMA: Final = Path(__file__).parent / "schema" / _SCHEMA_NAME
-_REPOSITORY_SCHEMA: Final = Path(__file__).parents[3] / "schema" / _SCHEMA_NAME
+# The package carries a copy of schema/run-record.schema.json, and a test holds
+# the two files equal. The loader reads the copy alone, so a checkout fails the
+# same way as an installed package when the copy is absent.
+_SCHEMA_PATH: Final = Path(__file__).parent / "schema" / "run-record.schema.json"
 
 
 class BolisRecordError(BolisError):
@@ -212,16 +210,19 @@ def load_schema() -> Mapping[str, Any]:
         The parsed schema.
 
     Raises:
-        BolisRecordError: Neither location holds the schema.
+        BolisRecordError: The package holds no schema that the host can read.
     """
-    for path in (_PACKAGE_SCHEMA, _REPOSITORY_SCHEMA):
-        if path.is_file():
-            parsed: Mapping[str, Any] = json.loads(path.read_text(encoding="utf-8"))
-            return parsed
-    raise BolisRecordError(
-        f"the schema of the run record format is absent. The host read "
-        f"{_PACKAGE_SCHEMA} and {_REPOSITORY_SCHEMA}."
-    )
+    try:
+        parsed: Mapping[str, Any] = json.loads(_SCHEMA_PATH.read_text(encoding="utf-8"))
+    # A decoding error and a JSON error are both a ValueError.
+    except (OSError, ValueError) as error:
+        raise BolisRecordError(
+            f"the host cannot read the schema of the run record format, "
+            f"{_SCHEMA_PATH}.",
+            action="Install Bolis again, because its package is not complete.",
+            detail=f"The system reported: {error}",
+        ) from error
+    return parsed
 
 
 def validate_record(document: Mapping[str, Any]) -> None:

@@ -115,7 +115,7 @@ jobs:
 
           common='^(\.github/workflows/|mise\.toml$)'
           native="$(match "${common}|^components/|^\.clang-tidy$|^docs/Doxyfile$")"
-          host="$(match "${common}|^host/|^schema/")"
+          host="$(match "${common}|^host/|^schema/|^LICENSE$")"
           shell_scripts="$(match "${common}|^tools/|\.sh$")"
 
           printf 'native=%s host=%s shell=%s\n' "${native}" "${host}" "${shell_scripts}"
@@ -614,6 +614,86 @@ jobs:
           # The dev extra carries pytest, so an absent pytest fails this step. pytest
           # also exits with a non-zero status when it collects no case, so a job that
           # ran nothing does not read the same way as a job that found nothing.
+          python -m pytest
+
+  # The package that a user installs. The job above reads the package from the checkout, so
+  # it passes when a file is absent from the wheel. This job builds the wheel, installs it,
+  # and runs the same test cases against the installed package. The cases need no board, so
+  # the job covers the three operating systems of a user.
+  wheel:
+    name: Installed wheel on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.host == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          # The minimum that the Python coding standard and esptool 5 both set.
+          python-version: "3.10"
+
+      - name: Build the wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip wheel --disable-pip-version-check --no-deps --wheel-dir dist ./host
+
+      - name: Compare the schema and the license in the wheel with the repository
+        shell: python
+        run: |
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          sources = {
+              "bolis/schema/run-record.schema.json": Path("schema/run-record.schema.json"),
+              ".dist-info/licenses/LICENSE": Path("LICENSE"),
+          }
+          (wheel,) = Path("dist").glob("bolis-*.whl")
+          with zipfile.ZipFile(wheel) as archive:
+              for suffix, source in sources.items():
+                  names = [name for name in archive.namelist() if name.endswith(suffix)]
+                  if len(names) != 1:
+                      sys.exit(f"{wheel.name} holds {len(names)} files that end with {suffix}.")
+                  if archive.read(names[0]) != source.read_bytes():
+                      sys.exit(f"{names[0]} in {wheel.name} differs from {source}.")
+                  print(f"{names[0]} equals {source}.")
+
+      - name: Install the wheel and pytest
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The interpreter of the runner holds no other package of the checkout, and the
+          # install is not editable, so the package comes from the wheel alone.
+          python -m pip install --disable-pip-version-check dist/bolis-*.whl "pytest>=8"
+
+      - name: Check that the package comes from the wheel
+        shell: python
+        working-directory: host
+        run: |
+          import sys
+          from pathlib import Path
+
+          import bolis
+
+          package = Path(bolis.__file__).resolve()
+          checkout = Path.cwd().parent.resolve()
+          print(f"bolis resolves to {package}.")
+          if package.is_relative_to(checkout):
+              sys.exit(f"The package resolves to a path inside the checkout {checkout}.")
+
+      - name: Run the host package test cases against the installed package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd host
           python -m pytest
 
   shell:

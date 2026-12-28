@@ -29,6 +29,22 @@ pytest
 
 `tools/prep lint` runs the first three commands as part of the local lint stage, and `mise run lint-python` runs them on their own. Both read `mypy` from this environment. The lint stage fails when the environment is absent, because a stage that ran no check must not report a pass.
 
+## Copies in the package
+
+A build reads no file above `host/`, so the package carries two copies. A test fails when a copy differs from its source.
+
+| Source | Copy |
+|---|---|
+| `schema/run-record.schema.json` | `host/src/bolis/schema/run-record.schema.json` |
+| `LICENSE` | `host/LICENSE` |
+
+Change the source, then copy it:
+
+```
+cp ../schema/run-record.schema.json src/bolis/schema/run-record.schema.json
+cp ../LICENSE LICENSE
+```
+
 ## Developer scripts
 
 `tools/` holds the scripts that a developer runs against a bench. The packaging scope of `pyproject.toml` is `src`, so no wheel carries them. `ruff` reaches them because it runs over this whole directory, and `mypy` names them beside the package, so a script here meets the same standard as the package.

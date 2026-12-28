@@ -1,5 +1,7 @@
 [build-system]
-requires = ["setuptools>=68"]
+# setuptools 77 is the first release that reads an SPDX license expression and
+# the license-files key.
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +10,9 @@ version = "0.1.0"
 description = "A bench tool for ESP-NOW. Sweeps the link between two nodes and writes one report."
 readme = "README.md"
 license = "Apache-2.0"
+# A copy of LICENSE at the repository root, because a build reads no file above
+# this directory. A test holds the two files equal.
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -41,9 +46,15 @@ where = ["src"]
 [tool.setuptools.package-data]
 # The images and the manifest reach the wheel from the build directory of a
 # release, where CI writes them. Git tracks neither, so a wheel built from a
-# checkout carries the marker alone
-# (docs/adr/2026-11-10-firmware-image-carriage.md).
-bolis = ["py.typed", "firmware/*.bin", "firmware/manifest.json"]
+# checkout carries neither
+# (docs/adr/2026-11-10-firmware-image-carriage.md). The schema is a copy of
+# schema/run-record.schema.json, which git tracks.
+bolis = [
+    "py.typed",
+    "firmware/*.bin",
+    "firmware/manifest.json",
+    "schema/run-record.schema.json",
+]
 
 [tool.ruff]
 target-version = "py310"
