@@ -1,7 +1,7 @@
 # A run without received packets
 
 Date: 2026-12-29
-Status: Proposed
+Status: Accepted
 
 ## Context
 
