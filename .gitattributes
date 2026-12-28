@@ -1,0 +1,3 @@
+# host/tests/test_pair.py checks each stored run record against its SHA-256. Git on
+# Windows can change the line endings of a text file, and that changes the hash.
+host/tests/data/*.json -text
