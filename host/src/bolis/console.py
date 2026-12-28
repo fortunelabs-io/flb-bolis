@@ -41,7 +41,6 @@ from bolis import BolisError
 from bolis.orchestrator import UNICAST, BolisNodeResetError
 from bolis.protocol import Hello
 from bolis.report import (
-    GRID_PLAN,
     PASS_QUANTITY,
     QUANTITY_TITLES,
     Finding,
@@ -251,18 +250,13 @@ def format_condition(cell: Cell) -> str:
         cell: The cell of the plan.
 
     Returns:
-        The variable that the cell varies with its value, all three values for
-        a cell of the grid, or "baseline".
+        The variable that the cell varies with its value, or "baseline".
     """
-    channel = f"channel {cell.channel}"
-    power = format_power(cell.power_set_value)
-    payload = f"payload {cell.payload_bytes} bytes"
     return {
         Variable.BASELINE: "baseline",
-        Variable.CHANNEL: channel,
-        Variable.POWER: power,
-        Variable.PAYLOAD: payload,
-        Variable.GRID: f"{channel}, {power}, {payload}",
+        Variable.CHANNEL: f"channel {cell.channel}",
+        Variable.POWER: format_power(cell.power_set_value),
+        Variable.PAYLOAD: f"payload {cell.payload_bytes} bytes",
     }[cell.variable]
 
 
@@ -794,8 +788,6 @@ def _count_valid_cells(cells: Sequence[Mapping[str, Any]]) -> int:
 
 def _finding_text(result: PassResult) -> str:
     """States in one sentence which variables moved loss on one pass."""
-    if result.finding is Finding.GRID:
-        return "none, because the grid plan visits each condition once."
     if result.finding is Finding.TOO_FEW_VISITS:
         return f"none, because no condition holds {VISITS_PER_CONDITION} valid visits."
     if result.finding is Finding.NOT_MOVED:
@@ -858,10 +850,10 @@ def _file_lines(end: RunEnd) -> list[str]:
 def _next_lines(run: Mapping[str, Any], end: RunEnd) -> list[str]:
     """Builds the lines that state the next step after a complete run.
 
-    `bolis pair` judges two broadcast runs of the default plan that name each
-    other, so the step to a pair appears for such a run alone.
+    `bolis pair` judges two broadcast runs that name each other, so the step to
+    a pair appears for a broadcast run alone.
     """
-    if run["plan"] == GRID_PLAN or run["mode"] == UNICAST:
+    if run["mode"] == UNICAST:
         return ["Next: open the report."]
     pair_run_id = run["verification_pair_run_id"]
     if pair_run_id is None:

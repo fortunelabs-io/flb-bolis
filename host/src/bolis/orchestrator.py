@@ -56,7 +56,7 @@ from bolis.record import (
     measured,
     measured_list,
 )
-from bolis.sweep import CellPlan, payload_bytes_for_limit
+from bolis.sweep import DEFAULT_PLAN, CellPlan, payload_bytes_for_limit
 from bolis.transport import BolisPassSilentError, Transport, read_frames_sent
 
 # The pause between the reply that ends a pass and the stats command that
@@ -1147,7 +1147,6 @@ def build_run(  # noqa: PLR0913
     ended_at: str,
     bolis_version: str,
     mode: str,
-    plan_name: str,
     seed: int,
     stopped_reason: str | None = None,
     pair_run_id: int | None = None,
@@ -1160,7 +1159,6 @@ def build_run(  # noqa: PLR0913
         ended_at: The end, in RFC 3339 form with a Z suffix.
         bolis_version: The version of the host package.
         mode: The run mode, broadcast or unicast.
-        plan_name: The plan, default or grid.
         seed: The shuffle seed of this run.
         stopped_reason: Why the run stopped early, or None when it completed.
         pair_run_id: The run ID of the other run of the verification pair, or
@@ -1177,7 +1175,7 @@ def build_run(  # noqa: PLR0913
         "ended_at": ended_at,
         "bolis_version": bolis_version,
         "mode": mode,
-        "plan": plan_name,
+        "plan": DEFAULT_PLAN,
         "seed": configured(seed),
         "verification_pair_run_id": pair_run_id,
         "status": "complete" if stopped_reason is None else "stopped",

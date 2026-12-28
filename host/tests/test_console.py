@@ -58,7 +58,6 @@ from bolis.sweep import (
     Cell,
     CellPlan,
     Variable,
-    build_grid_plan,
     build_plan,
     expected_pass_s,
 )
@@ -401,18 +400,6 @@ def test_a_narrow_terminal_drops_the_condition_and_then_the_elapsed_time() -> No
     assert "elapsed" in middle
     assert "elapsed" not in narrow
     assert narrow.endswith("left")
-
-
-def test_a_line_of_the_grid_fits_80_columns() -> None:
-    """A grid cell names three values, so its condition leaves the line first."""
-    cells = build_grid_plan(None, LIMIT, seed=1)
-    progress = Progress(cells, BROADCAST, FakeClock())
-    progress.start_cell(len(cells.cells) - 1)
-
-    line = first_line(progress, TERMINAL_COLUMNS)
-
-    assert len(line) <= TERMINAL_COLUMNS
-    assert "elapsed" in line
 
 
 def test_a_silent_sender_shows_on_the_live_line() -> None:
@@ -906,13 +893,12 @@ def test_a_power_states_dbm_with_the_set_value(set_value: int, dbm: int) -> None
         (Variable.CHANNEL, "channel 6"),
         (Variable.POWER, "11 dBm (set 44)"),
         (Variable.PAYLOAD, "payload 2940 bytes"),
-        (Variable.GRID, "channel 6, 11 dBm (set 44), payload 2940 bytes"),
     ],
 )
 def test_a_condition_names_the_variable_under_test(
     variable: Variable, text: str
 ) -> None:
-    """A cell names the variable that it varies, and a grid cell names all."""
+    """A cell names the variable that it varies."""
     assert format_condition(Cell(6, 44, 2940, variable)) == text
 
 
@@ -969,43 +955,33 @@ def test_the_end_of_a_run_names_each_variable_that_moved_loss() -> None:
 
 
 @pytest.mark.parametrize(
-    ("cells", "run", "terminal", "report"),
+    ("cells", "terminal", "report"),
     [
         pytest.param(
             two_channels(LOW_LOSSES, HIGH_LOSSES),
-            {},
             "Result: channel moved loss.",
             "These variables moved loss",
             id="moved",
         ),
         pytest.param(
             two_channels(LOW_LOSSES, LOW_LOSSES),
-            {},
             "Result: no variable moved loss.",
             "No variable moved loss",
             id="not moved",
         ),
         pytest.param(
             two_channels(LOW_LOSSES[:1], HIGH_LOSSES[:1]),
-            {},
             "Result: none, because no condition holds 3 valid visits.",
             "No condition holds 3 valid visits",
             id="too few visits",
         ),
-        pytest.param(
-            two_channels(LOW_LOSSES, HIGH_LOSSES),
-            {"plan": "grid"},
-            "Result: none, because the grid plan visits each condition once.",
-            "grid plan",
-            id="grid",
-        ),
     ],
 )
 def test_the_terminal_and_the_report_state_one_result(
-    cells: list[dict[str, Any]], run: dict[str, object], terminal: str, report: str
+    cells: list[dict[str, Any]], terminal: str, report: str
 ) -> None:
     """Each case of the rule reads the same in both places."""
-    document = document_with(cells, **run)
+    document = document_with(cells)
     text = shown(document)
     page = render(document, "bolis-3.json")
     start = page.index("<h2>What moved loss</h2>")

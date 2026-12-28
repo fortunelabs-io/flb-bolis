@@ -74,8 +74,8 @@ Bolis is a bench tool for ESP-NOW. It consists of firmware for two ESP32 nodes a
 - ESP-NOW between two ESP32 nodes on a bench. Both nodes connect by USB to one host.
 - Prebuilt firmware for each supported chip, built on ESP-IDF v5.5.x. The host CLI flashes the same image to both nodes and assigns the sender and receiver roles. The ESP32 comes first (decision 7).
 - A component for source builds on ESP-IDF v5.5 or later. The component owns the radio and refuses to start if WiFi is already initialized (decisions 3 and 7).
-- Three sweep variables: channel, payload size around the frame boundary in `n(p) = ceil(p/L)`, and transmit power. `L` is 250 bytes for ESP-NOW v1.0 packets and 1470 bytes for v2.0 packets.
-- A sweep that changes one variable at a time around the user's configuration, with 2000 frames per cell and pass. The full grid is an option (decision 4).
+- Three sweep variables: channel, payload size around the frame boundary in `n(p) = ceil(p/L)`, and transmit power. `L` is 1470 bytes, the limit of ESP-NOW v2.0 packets (`2026-12-28-the-options-that-leave-the-run-command.md`).
+- A sweep that changes one variable at a time around the user's configuration, with 2000 frames per cell and pass (decision 4).
 - Broadcast first-attempt loss in every run. In a unicast run, each cell adds a unicast pass with post-retry loss and the send-to-callback time histogram (decision 1).
 - A PHY rate fixed at 1 Mbps (decision 2).
 - Power save off on both nodes.

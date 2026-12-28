@@ -49,9 +49,10 @@ from bolis.transport import (
 )
 
 # The literal values below come from thinkbook section 8, decision
-# 2026-10-01-local-one-variable-sweep.md, and decision
-# 2026-11-10-run-plan-resolution.md, not from bolis.cli's own constants, so a
-# typo in the module cannot make its own test pass.
+# 2026-10-01-local-one-variable-sweep.md, decision
+# 2026-11-10-run-plan-resolution.md, and decision
+# 2026-12-28-the-options-that-leave-the-run-command.md, not from bolis.cli's
+# own constants, so a typo in the module cannot make its own test pass.
 EXPECTED_CHANNEL_MIN = 1
 EXPECTED_CHANNEL_MAX = 11
 EXPECTED_POWER_SET_VALUES = (8, 20, 28, 34, 44, 52, 56, 60, 66, 72, 80)
@@ -59,12 +60,9 @@ EXPECTED_PAYLOAD_MIN_BYTES = 14
 EXPECTED_FALLBACK_CHANNEL = 1
 EXPECTED_FALLBACK_POWER_SET_VALUE = 44
 EXPECTED_FALLBACK_PAYLOAD_BYTES = 128
-EXPECTED_PAYLOAD_LIMIT_BYTES_V1 = 250
-EXPECTED_PAYLOAD_LIMIT_BYTES_V2 = 1470
-EXPECTED_PAYLOAD_BYTES_V1 = (14, 128, 249, 250, 251, 499, 500, 501)
-EXPECTED_PAYLOAD_BYTES_V2 = (14, 250, 251, 1469, 1470, 1471, 2940, 2941)
+EXPECTED_PAYLOAD_LIMIT_BYTES = 1470
+EXPECTED_PAYLOAD_BYTES = (14, 250, 251, 1469, 1470, 1471, 2940, 2941)
 EXPECTED_DEFAULT_PLAN_CELL_COUNT = 108
-EXPECTED_GRID_PLAN_CELL_COUNT = 968
 EXPECTED_FRAMES_PER_CELL = 2000
 EXPECTED_SEED_BITS = 32
 
@@ -203,17 +201,11 @@ OPTION_SUBSETS = [
 ]
 
 
-def run_args(
-    user_baseline: Baseline | None = None,
-    payload_limit_bytes: int = EXPECTED_PAYLOAD_LIMIT_BYTES_V2,
-    plan: str = "default",
-) -> RunArgs:
+def run_args(user_baseline: Baseline | None = None) -> RunArgs:
     """Builds run arguments for a plan test, with the ports held constant.
 
     Args:
         user_baseline: The baseline the user configured, or None.
-        payload_limit_bytes: The packet payload limit L.
-        plan: The plan kind, default or grid.
 
     Returns:
         The validated run arguments.
@@ -222,8 +214,6 @@ def run_args(
         sender_port=PORTS[0],
         receiver_port=PORTS[1],
         user_baseline=user_baseline,
-        payload_limit_bytes=payload_limit_bytes,
-        plan=plan,
         mode="broadcast",
         print_plan=True,
         out=Path(),
@@ -1366,34 +1356,22 @@ def test_the_default_plan_carries_the_cell_count_of_its_record() -> None:
     assert plan.frames_per_cell == EXPECTED_FRAMES_PER_CELL
 
 
-def test_the_grid_plan_carries_every_combination() -> None:
-    """The grid plan holds 11 channels by 11 power values by 8 payload sizes."""
-    plan = build_cell_plan(run_args(plan="grid"), seed=1)
-    assert len(plan.cells) == EXPECTED_GRID_PLAN_CELL_COUNT
-
-
-@pytest.mark.parametrize(
-    ("limit", "expected"),
-    [
-        (EXPECTED_PAYLOAD_LIMIT_BYTES_V1, EXPECTED_PAYLOAD_BYTES_V1),
-        (EXPECTED_PAYLOAD_LIMIT_BYTES_V2, EXPECTED_PAYLOAD_BYTES_V2),
-    ],
-)
-def test_the_limit_selects_the_payload_sizes_of_its_list(
-    limit: int, expected: tuple[int, ...]
-) -> None:
-    """Each payload limit sweeps the eight sizes that thinkbook section 8 lists."""
-    plan = build_cell_plan(run_args(payload_limit_bytes=limit), seed=1)
-    assert plan.payload_limit_bytes == limit
-    text = format_plan(plan, "default", "broadcast")
-    assert set(expected) <= payload_sizes_in(text)
+def test_every_plan_follows_the_payload_limit_of_the_nodes() -> None:
+    """The plan sweeps the v2.0 list and holds no other size than the baseline."""
+    plan = build_cell_plan(run_args(), seed=1)
+    assert plan.payload_limit_bytes == EXPECTED_PAYLOAD_LIMIT_BYTES
+    text = format_plan(plan, "broadcast")
+    assert payload_sizes_in(text) == {
+        *EXPECTED_PAYLOAD_BYTES,
+        EXPECTED_FALLBACK_PAYLOAD_BYTES,
+    }
 
 
 def test_the_plan_states_the_seed_that_shuffled_it() -> None:
     """The plan carries the seed, so a reader can rebuild the cell order."""
     plan = build_cell_plan(run_args(), seed=FIXED_SEED)
     assert plan.seed == FIXED_SEED
-    assert f"Shuffle seed: {FIXED_SEED}" in format_plan(plan, "default", "broadcast")
+    assert f"Shuffle seed: {FIXED_SEED}" in format_plan(plan, "broadcast")
 
 
 def test_generate_seed_stays_inside_its_width() -> None:
@@ -1412,7 +1390,7 @@ def test_the_run_command_accepts_no_seed_option() -> None:
 def test_every_number_that_the_plan_header_states_carries_a_label() -> None:
     """A reader of the plan can tell the origin of each number it states."""
     plan = build_cell_plan(run_args(user_baseline=Baseline(6, 20, 500)), seed=1)
-    text = format_plan(plan, "default", "broadcast")
+    text = format_plan(plan, "broadcast")
     header, _, table = text.partition("Cells, in the order one pass visits them.")
 
     for line in header.splitlines():
@@ -1420,14 +1398,14 @@ def test_every_number_that_the_plan_header_states_carries_a_label() -> None:
             assert "[configured]" in line, line
 
     # The cell table states its label once, for every number below it, rather
-    # than three times on each of up to 968 lines.
+    # than three times on each of its 108 lines.
     assert "[configured]" in table.splitlines()[0]
 
 
 def test_the_plan_states_no_mac_address() -> None:
     """The output names no MAC address, which follows specification section 7."""
-    plan = build_cell_plan(run_args(plan="grid"), seed=1)
-    text = format_plan(plan, "grid", "broadcast")
+    plan = build_cell_plan(run_args(), seed=1)
+    text = format_plan(plan, "broadcast")
     assert MAC_PATTERN.search(text) is None
 
 
@@ -1533,13 +1511,39 @@ def test_main_run_rejects_a_channel_outside_the_range(
     assert "99" in capsys.readouterr().err
 
 
-def test_main_run_rejects_a_payload_limit_outside_the_two_the_contract_names(
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("--limit", "250"),
+        ("--limit", "1470"),
+        ("--plan", "grid"),
+        ("--plan", "default"),
+    ],
+)
+def test_main_run_refuses_the_options_that_left_it(
+    option: str, value: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Neither option selects a plan, whatever value it states."""
+    with pytest.raises(SystemExit) as exc_info:
+        main(["run", *PORTS, option, value, "--print-plan"])
+    assert exc_info.value.code == ARGPARSE_USAGE_ERROR
+    captured = capsys.readouterr()
+    assert option in captured.err
+    assert "bolis run plan" not in captured.out
+
+
+def test_the_help_of_run_names_neither_option_that_left_it(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A limit that ESP-NOW does not define exits non-zero."""
-    with pytest.raises(SystemExit):
-        main(["run", *PORTS, "--limit", "999"])
-    assert "999" in capsys.readouterr().err
+    """The help text offers the options that reach the nodes alone."""
+    with pytest.raises(SystemExit) as exc_info:
+        main(["run", "--help"])
+    assert exc_info.value.code == 0
+    words = capsys.readouterr().out.replace("]", " ").split()
+    assert "--mode" in words
+    assert "--limit" not in words
+    assert "--plan" not in words
+    assert "grid" not in words
 
 
 def test_main_flash_rejects_two_equal_ports(capsys: pytest.CaptureFixture[str]) -> None:

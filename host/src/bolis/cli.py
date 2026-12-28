@@ -43,17 +43,16 @@ from bolis.record import RUN_ID_MAX
 from bolis.sweep import (
     CHANNEL_MAX,
     CHANNEL_MIN,
+    DEFAULT_PLAN,
     FALLBACK_CHANNEL,
     FALLBACK_PAYLOAD_BYTES,
     FALLBACK_POWER_SET_VALUE,
-    PAYLOAD_LIMIT_BYTES_V1,
     PAYLOAD_LIMIT_BYTES_V2,
     PAYLOAD_MIN_BYTES,
     POWER_SET_VALUES,
     Baseline,
     Cell,
     CellPlan,
-    build_grid_plan,
     build_plan,
 )
 
@@ -86,16 +85,6 @@ DECLARED_KEYS = ("distance", "orientation", "antenna", "enclosure", "surrounding
 # because a node in modem sleep does not receive ESP-NOW data (thinkbook
 # section 4), so the host states the value rather than asking a node for it.
 POWER_SAVE = "none"
-
-# The two plans of thinkbook section 8. The default plan varies one variable
-# at a time; the grid plan visits every combination.
-PLAN_CHOICES = ("default", "grid")
-DEFAULT_PLAN = "default"
-
-# The packet payload limit L that --limit selects (thinkbook section 8). The
-# v2.0 limit is the default (decision 2026-11-10-run-plan-resolution.md).
-PAYLOAD_LIMIT_CHOICES = (PAYLOAD_LIMIT_BYTES_V1, PAYLOAD_LIMIT_BYTES_V2)
-DEFAULT_PAYLOAD_LIMIT_BYTES = PAYLOAD_LIMIT_BYTES_V2
 
 # The width of the generated shuffle seed, in bits. The run command generates
 # the seed and accepts no seed option, so one cell order never repeats across
@@ -172,8 +161,6 @@ class RunArgs:
         receiver_port: The serial port of the receiver node.
         user_baseline: The baseline that the user configured, or None when the
             user gave no channel, no transmit power, and no payload size.
-        payload_limit_bytes: The packet payload limit L, 250 or 1470.
-        plan: One of PLAN_CHOICES.
         mode: One of MODE_CHOICES.
         print_plan: Whether to print the plan and return 0.
         out: The directory that the host writes the run record and the report
@@ -190,8 +177,6 @@ class RunArgs:
     sender_port: str
     receiver_port: str
     user_baseline: Baseline | None
-    payload_limit_bytes: int
-    plan: str
     mode: str
     print_plan: bool
     out: Path
@@ -419,26 +404,6 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     run_parser.add_argument(
-        "--limit",
-        dest="payload_limit_bytes",
-        type=int,
-        choices=PAYLOAD_LIMIT_CHOICES,
-        default=DEFAULT_PAYLOAD_LIMIT_BYTES,
-        help=(
-            "The packet payload limit L, in bytes. The default is "
-            f"{DEFAULT_PAYLOAD_LIMIT_BYTES}."
-        ),
-    )
-    run_parser.add_argument(
-        "--plan",
-        choices=PLAN_CHOICES,
-        default=DEFAULT_PLAN,
-        help=(
-            "Visit every combination with grid. The default varies one "
-            "variable at a time."
-        ),
-    )
-    run_parser.add_argument(
         "--mode",
         choices=MODE_CHOICES,
         default=DEFAULT_MODE,
@@ -586,8 +551,6 @@ def _parse_run_args(parsed: argparse.Namespace) -> RunArgs:
         sender_port=sender_port,
         receiver_port=receiver_port,
         user_baseline=user_baseline,
-        payload_limit_bytes=cast(int, parsed.payload_limit_bytes),
-        plan=cast(str, parsed.plan),
         mode=cast(str, parsed.mode),
         print_plan=cast(bool, parsed.print_plan),
         # The host writes into the working directory when the user gives no
@@ -618,24 +581,26 @@ def generate_seed() -> int:
 
 
 def build_cell_plan(args: RunArgs, seed: int) -> CellPlan:
-    """Builds the cell plan that the run arguments select.
+    """Builds the cell plan around the baseline of the run arguments.
+
+    Every node uses the v2.0 payload limit, so every plan follows it (decision
+    2026-12-28-the-options-that-leave-the-run-command.md).
 
     Args:
         args: The validated arguments of the run command.
         seed: The seed that shuffles the cell order.
 
     Returns:
-        The cell plan of the selected plan kind.
+        The cell plan.
 
     Raises:
-        BolisSweepError: The baseline or the payload limit sits outside the
-            range that the sweep covers.
+        BolisSweepError: The baseline sits outside the range that the sweep
+            covers.
     """
-    builder = build_grid_plan if args.plan == "grid" else build_plan
-    return builder(args.user_baseline, args.payload_limit_bytes, seed)
+    return build_plan(args.user_baseline, PAYLOAD_LIMIT_BYTES_V2, seed)
 
 
-def format_plan(plan: CellPlan, plan_name: str, mode: str) -> str:
+def format_plan(plan: CellPlan, mode: str) -> str:
     """Formats a cell plan as the text that --print-plan writes.
 
     Every number carries the label `[configured]`. The output states no MAC
@@ -645,7 +610,6 @@ def format_plan(plan: CellPlan, plan_name: str, mode: str) -> str:
 
     Args:
         plan: The cell plan to format.
-        plan_name: One of PLAN_CHOICES, which names the plan kind.
         mode: One of MODE_CHOICES, which names the send mode of the run.
 
     Returns:
@@ -655,7 +619,7 @@ def format_plan(plan: CellPlan, plan_name: str, mode: str) -> str:
     lines = [
         "bolis run plan",
         "",
-        f"Plan: {plan_name}",
+        f"Plan: {DEFAULT_PLAN}",
         f"Mode: {mode}",
         f"Baseline source: {baseline_source}",
         f"Baseline channel: {plan.baseline.channel} {CONFIGURED}",
@@ -882,7 +846,7 @@ def _run_run(parsed: argparse.Namespace) -> int:
     args = _parse_run_args(parsed)
     plan = build_cell_plan(args, generate_seed())
     if args.print_plan:
-        print(format_plan(plan, args.plan, args.mode))
+        print(format_plan(plan, args.mode))
         return 0
 
     # The record module lands here rather than at the top, because
@@ -1146,7 +1110,6 @@ def _save_run(args: RunArgs, plan: CellPlan, run: BenchRun, end: SweepEnd) -> No
             ended_at=run.ended_at,
             bolis_version=run.sender.bolis_version,
             mode=args.mode,
-            plan_name=args.plan,
             seed=plan.seed,
             stopped_reason=end.stopped_reason,
             pair_run_id=args.pair_run_id,

@@ -463,6 +463,7 @@ def test_the_report_of_a_grid_run_names_no_variable() -> None:
         ],
         plan="grid",
     )
+    validate_record(document)
     page = render(document, RECORD_NAME)
 
     assert "this report names no variable" in page
