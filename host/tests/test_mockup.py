@@ -16,7 +16,7 @@ from bolis.mockup import (
     render_mockup,
     write_mockup,
 )
-from bolis.report import CLAIM_LIMIT, LABEL_LEGEND, LIMITS
+from bolis.report import CLAIM_LIMIT, LABEL_LEGEND, LIMITS, WAIT_SHARE_LIMITS
 
 # The page that the repository shows.
 COMMITTED_PAGE = Path(__file__).resolve().parents[2] / "docs" / "mockup-report.html"
@@ -82,6 +82,14 @@ def test_the_page_carries_the_claim_limit_and_the_three_limits() -> None:
 
     assert CLAIM_LIMIT in page
     for limit in LIMITS:
+        assert limit in page
+
+
+def test_the_page_carries_the_limits_of_the_wait_share() -> None:
+    """A mockup shows the wait share section of a report, with no value."""
+    page = render_mockup()
+
+    for limit in WAIT_SHARE_LIMITS:
         assert limit in page
 
 

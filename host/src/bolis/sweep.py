@@ -283,6 +283,23 @@ def airtime_us(frame_bytes: int) -> int:
     return _PREAMBLE_US + _BITS_PER_BYTE * on_air_bytes
 
 
+def largest_frame_bytes(payload_bytes: int, payload_limit_bytes: int) -> int:
+    """Computes the payload of the largest frame that one message needs.
+
+    A message divides into its frames as evenly as it can (decision
+    2026-11-16-the-mapping-of-a-message-to-its-frames.md).
+
+    Args:
+        payload_bytes: The payload size of the cell, in bytes. It is 1 or more.
+        payload_limit_bytes: The packet payload limit L, 250 or 1470.
+
+    Returns:
+        The payload of that frame, header included, in bytes.
+    """
+    fragments = math.ceil(payload_bytes / payload_limit_bytes)
+    return math.ceil(payload_bytes / fragments)
+
+
 def pass_airtime_s(payload_bytes: int, payload_limit_bytes: int, frames: int) -> float:
     """Computes the airtime of one pass of a cell.
 

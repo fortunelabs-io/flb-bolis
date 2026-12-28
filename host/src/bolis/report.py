@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from bolis import BolisError
-from bolis.sweep import VISITS_PER_CONDITION
+from bolis.sweep import VISITS_PER_CONDITION, airtime_us, largest_frame_bytes
 
 # The claim limit of specification section 4. Every report states it. The
 # sentence states the scope of a run. The three limits below state what the
@@ -79,6 +79,10 @@ GRID_PLAN = "grid"
 # The bins of every histogram (decision 2026-11-11-control-line-command-fields.md).
 HISTOGRAM_BINS = 16
 
+# Bin 0 of the send-to-callback histogram ends below this value, and each later
+# bin doubles the edge (decision 2026-11-13-the-sending-loop-of-a-pass.md).
+HISTOGRAM_FIRST_EDGE_US = 64
+
 # The baseline loss interval drops one part in this many of the baseline cells
 # at each end (decision
 # 2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md).
@@ -92,6 +96,28 @@ RATIO_TOLERANCE = 1e-9
 # The sentence that explains the shaded range of every chart.
 SHADED_RANGE = (
     "The shaded range is the baseline loss interval, and its width is the drift band."
+)
+
+# What the wait share is, and the four limits that the report states with it
+# (decision 2026-12-24-the-radio-environment-of-a-run.md).
+WAIT_SHARE_MEANING = (
+    "The wait share is the share of frames whose send callback came in a "
+    "histogram bin above the bin that holds the airtime of the largest frame of "
+    "the pass. Compare two wait shares only at one payload size."
+)
+WAIT_SHARE_LIMITS = (
+    "The wait share states what the sender sensed during the pass.",
+    "It does not measure the total use of the channel.",
+    "It names no source, and it does not state whether that source is WiFi.",
+    "It does not state what reached the receiver.",
+)
+
+# The heading of the wait share table, and the sentence that leads to it.
+WAIT_SHARE_TITLE = "The broadcast passes in run order"
+WAIT_SHARE_ANCHOR = "wait-share"
+WAIT_SHARE_POINTER = (
+    f'<p>The table <a href="#{WAIT_SHARE_ANCHOR}">{WAIT_SHARE_TITLE}</a> states '
+    "the loss and the wait share of each broadcast pass.</p>"
 )
 
 # The geometry of one chart, in the units of its viewBox.
@@ -420,6 +446,53 @@ def drift_band(
     """
     interval = baseline_interval(cells, baseline, pass_name)
     return 0.0 if interval is None else interval.width
+
+
+def _histogram_bin(time_us: int) -> int:
+    """Returns the bin of the send-to-callback histogram that holds one time."""
+    edge_us = HISTOGRAM_FIRST_EDGE_US
+    position = 0
+    while position < HISTOGRAM_BINS - 1 and time_us >= edge_us:
+        edge_us *= 2
+        position += 1
+    return position
+
+
+def wait_share(
+    counts: Sequence[int], payload_bytes: int, payload_limit_bytes: int
+) -> float | None:
+    """Computes the wait share of one broadcast pass.
+
+    The wait share is the count of every bin above the bin that holds the
+    airtime of the largest frame of the pass, divided by the count of all bins
+    (decision 2026-12-24-the-radio-environment-of-a-run.md). A wait that ends
+    inside the bin of that airtime does not count, so the share is a lower
+    bound.
+
+    Args:
+        counts: The 16 bins of `send_to_callback_us_histogram`.
+        payload_bytes: The payload size that the receiver read back, in bytes.
+            It is 1 or more.
+        payload_limit_bytes: The packet payload limit L, 250 or 1470.
+
+    Returns:
+        The share of frames that waited, 0 to 1, or None for an empty
+        histogram.
+
+    Raises:
+        BolisReportError: The histogram does not hold 16 bins.
+    """
+    if len(counts) != HISTOGRAM_BINS:
+        raise BolisReportError(
+            f"the record holds a histogram of {len(counts)} bins where a report "
+            f"needs {HISTOGRAM_BINS}."
+        )
+    total = sum(counts)
+    if total == 0:
+        return None
+    frame_bytes = largest_frame_bytes(payload_bytes, payload_limit_bytes)
+    floor = _histogram_bin(airtime_us(frame_bytes))
+    return sum(counts[floor + 1 :]) / total
 
 
 def _points(
@@ -1047,6 +1120,105 @@ def _histograms(cells: Sequence[Mapping[str, Any]], record_name: str) -> str:
     )
 
 
+def _condition_text(
+    index: int,
+    condition: Mapping[str, Any],
+    baseline: Mapping[str, Any],
+    record_name: str,
+) -> str:
+    """Renders the condition of one cell by the variables that it varies.
+
+    A cell of the grid varies several variables, so its text states all three.
+    """
+    variable = cell_variable(condition, baseline)
+    if variable == BASELINE:
+        return "Baseline"
+    names = VARIABLES if variable is None else (variable,)
+    return "<br>".join(
+        f"{_text(VARIABLE_TITLES[name])}: "
+        + labelled(
+            condition[name], f"/cells/{index}/condition/{name}/value", record_name
+        )
+        for name in names
+    )
+
+
+def _wait_shares(
+    cells: Sequence[Mapping[str, Any]],
+    baseline: Mapping[str, Any],
+    payload_limit_bytes: int,
+    record_name: str,
+) -> str:
+    """Builds the table of the loss and the wait share of each broadcast pass.
+
+    The record lists its cells in run order, and the table keeps that order. It
+    marks no row and names no cause (decision
+    2026-12-24-the-radio-environment-of-a-run.md). An invalid pass states no
+    counters and no loss, so it has no row.
+
+    Args:
+        cells: The cells section of the record.
+        baseline: The baseline condition of the run.
+        payload_limit_bytes: The packet payload limit L, 250 or 1470.
+        record_name: The file name of the run record.
+
+    Returns:
+        The section, or an empty text for a run with no valid broadcast pass.
+    """
+    quantity = PASS_QUANTITY["broadcast"]
+    rows = []
+    for index, cell in _pass_cells(cells, "broadcast"):
+        share = wait_share(
+            cell["sender"]["send_to_callback_us_histogram"]["value"],
+            int(_value(cell["read_back"]["payload_bytes"])),
+            payload_limit_bytes,
+        )
+        # No key of the record states the share, so its link leads to the
+        # histogram that it comes from.
+        shown = (
+            "none"
+            if share is None
+            else labelled(
+                {"value": share, "label": "derived"},
+                f"/cells/{index}/sender/send_to_callback_us_histogram/value",
+                record_name,
+            )
+        )
+        loss = labelled(
+            cell[quantity]["ratio"],
+            f"/cells/{index}/{quantity}/ratio/value",
+            record_name,
+        )
+        condition = _condition_text(index, cell["condition"], baseline, record_name)
+        # A cell ID counts from 0, and every text for a reader counts from 1.
+        rows.append(
+            f"<tr><td>{_text(cell['cell_id'] + 1)}</td><td>{condition}</td>"
+            f"<td>{loss}</td><td>{shown}</td></tr>"
+        )
+    return wait_share_section("".join(rows)) if rows else ""
+
+
+def wait_share_section(rows: str) -> str:
+    """Builds the wait share section around the rows of its table.
+
+    The mockup shows the same section, so both pages state one text.
+
+    Args:
+        rows: The table rows, as HTML with every value escaped.
+
+    Returns:
+        The heading, the meaning, the four limits, and the table.
+    """
+    limits = "".join(f"<li>{_text(limit)}</li>" for limit in WAIT_SHARE_LIMITS)
+    loss_title = _text(_sentence_case(QUANTITY_TITLES[PASS_QUANTITY["broadcast"]]))
+    return (
+        f'<h2 id="{WAIT_SHARE_ANCHOR}">{WAIT_SHARE_TITLE}</h2>'
+        f'<p>{_text(WAIT_SHARE_MEANING)}</p><ul class="limits">{limits}</ul>'
+        f"<table><tr><th>Cell</th><th>Condition</th><th>{loss_title}</th>"
+        f"<th>Wait share</th></tr>{rows}</table>"
+    )
+
+
 def render(document: Mapping[str, Any], record_name: str) -> str:
     """Builds the report of one run record.
 
@@ -1109,6 +1281,12 @@ def render(document: Mapping[str, Any], record_name: str) -> str:
 
     body.append(_histograms(cells, record_name))
 
+    # The table holds one row per pass, so it sits at the end of the page, and
+    # the limits lead to it.
+    wait_shares = _wait_shares(
+        cells, setup["baseline"], int(payload_limit_bytes), record_name
+    )
+
     body.append(
         '<h2>Coverage and limits</h2><ul class="limits">'
         + "".join(f"<li>{_text(limit)}</li>" for limit in LIMITS)
@@ -1116,6 +1294,7 @@ def render(document: Mapping[str, Any], record_name: str) -> str:
         # The pair sits beside the limits and outside the three of
         # specification section 4, which that list holds.
         + verification_pair(run, record_name)
+        + (WAIT_SHARE_POINTER if wait_shares else "")
     )
     body.append(
         '<h2>Origin labels</h2><dl class="legend">'
@@ -1124,7 +1303,8 @@ def render(document: Mapping[str, Any], record_name: str) -> str:
             for name, meaning in LABEL_LEGEND
         )
         + "</dl>"
-        f'<p>Run record: <a href="{_text(record_name)}">{_text(record_name)}</a></p>'
+        + wait_shares
+        + f'<p>Run record: <a href="{_text(record_name)}">{_text(record_name)}</a></p>'
     )
 
     return (
