@@ -12,7 +12,7 @@ from typing import Any
 
 import jsonschema
 import pytest
-from examples import EXPECTED_BINS, RSSI_KEYS
+from examples import EXPECTED_BINS, RSSI_KEYS, assert_equals_reference
 
 from bolis import BolisError
 from bolis.orchestrator import (
@@ -447,6 +447,36 @@ def test_every_pass_states_its_message_loss() -> None:
 
     expected = (MESSAGES_SENT - MESSAGES_COMPLETE) / MESSAGES_SENT
     assert entry["message_loss"]["ratio"]["value"] == expected
+
+
+def test_each_loss_quantity_equals_the_reference() -> None:
+    """Each quantity takes its own counters, and its values equal the reference.
+
+    The counters state three different losses over two totals, so a quantity
+    that reads the counters of another one fails.
+    """
+    sender, receiver = pair(
+        sender_extra={
+            "stats": sender_stats(
+                packets_sent=1998,
+                messages_sent=666,
+                callback_ok=1995,
+                callback_failed=3,
+            )
+        },
+        receiver_extra={
+            "stats": receiver_stats(
+                packets_received=1985, messages_complete=655, messages_incomplete=11
+            )
+        },
+    )
+
+    broadcast, unicast = orchestrator(sender, receiver).run_cell(0, CONDITION, UNICAST)
+
+    assert_equals_reference(broadcast["first_attempt_loss"], 13, 1998)
+    assert_equals_reference(broadcast["message_loss"], 11, 666)
+    assert_equals_reference(unicast["post_retry_loss"], 3, 1998)
+    assert_equals_reference(unicast["message_loss"], 11, 666)
 
 
 def test_a_cell_that_lost_no_message_states_no_message_loss() -> None:

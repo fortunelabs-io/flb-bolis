@@ -38,7 +38,9 @@ DERIVED: Final = "derived"
 DECLARED: Final = "declared"
 
 # The standard normal value of a two-sided 95% interval, which thinkbook
-# section 3.7 states as the level of the Wilson score interval.
+# section 3.7 states as the level of the Wilson score interval. The value has
+# two decimal places, as the formula of that section does (docs/design.md,
+# section 7). The value without rounding is 1.959964.
 WILSON_Z: Final = 1.96
 
 # The widest run ID that the four bytes of the frame header carry.
@@ -145,8 +147,9 @@ def wilson_interval(lost: int, total: int) -> tuple[float, float]:
     """Returns the Wilson score interval of a loss share, at 95%.
 
     Thinkbook section 3.7 states the level and the estimator. The interval
-    assumes that losses are independent, and a bursty link breaks that
-    assumption, which the run-length histogram of the same cell flags.
+    applies no continuity correction (docs/design.md, section 7). It assumes
+    that losses are independent, and a bursty link breaks that assumption, which
+    the run-length histogram of the same cell flags.
 
     Args:
         lost: The count that failed, 0 to total.
@@ -174,7 +177,11 @@ def wilson_interval(lost: int, total: int) -> tuple[float, float]:
     half = (WILSON_Z / spread) * math.sqrt(
         share * (1.0 - share) / total + (WILSON_Z**2) / (4 * total**2)
     )
-    return center - half, center + half
+    # At no loss and at total loss, the bound equals the share. A rounding error
+    # of the subtraction or the sum would put the share outside its interval.
+    low = 0.0 if lost == 0 else center - half
+    high = 1.0 if lost == total else center + half
+    return low, high
 
 
 def loss_quantity(lost: int, total: int) -> dict[str, Any]:

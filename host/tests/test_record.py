@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from examples import record
+from examples import assert_equals_reference, loss_reference, record
 
 import bolis.record
 from bolis.record import (
@@ -35,6 +35,7 @@ from bolis.record import (
     wilson_interval,
     write_record,
 )
+from bolis.sweep import PAYLOAD_BYTES_V2
 
 # Thinkbook section 3.7 states that a cell needs about 1825 frames for a
 # half-width of 1 percentage point at 5% loss, and about 1522 frames for half
@@ -50,6 +51,23 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 # Loose bounds that hold for a pass of 2000 frames.
 HIGH_BOUND_OF_NO_LOSS = 0.01
 LOW_BOUND_OF_TOTAL_LOSS = 0.99
+
+DATA = Path(__file__).parent / "data"
+
+# The packets of one message at the limit of 1470 bytes, written by hand from
+# the table of docs/design.md section 5.3 and not from the code of the host.
+# 128 bytes is the payload of the baseline.
+PACKETS_PER_MESSAGE = {
+    14: 1,
+    128: 1,
+    250: 1,
+    251: 1,
+    1469: 1,
+    1470: 1,
+    1471: 2,
+    2940: 2,
+    2941: 3,
+}
 
 # The run ID that the scripted draw reaches once the taken one repeats.
 FREE_RUN_ID = 9
@@ -92,19 +110,76 @@ def test_the_interval_holds_the_share_it_covers() -> None:
 
 
 def test_the_interval_of_no_loss_starts_at_zero() -> None:
-    """A pass that lost nothing has a lower bound of zero."""
+    """A pass that lost nothing has a lower bound of exactly zero."""
     low, high = wilson_interval(0, FRAMES_PER_PASS)
 
-    assert low == pytest.approx(0.0, abs=1e-12)
+    assert low == 0.0
     assert 0.0 < high < HIGH_BOUND_OF_NO_LOSS
 
 
 def test_the_interval_of_total_loss_ends_at_one() -> None:
-    """A pass that lost every frame has an upper bound of one."""
+    """A pass that lost every frame has an upper bound of exactly one."""
     low, high = wilson_interval(FRAMES_PER_PASS, FRAMES_PER_PASS)
 
-    assert high == pytest.approx(1.0, abs=1e-12)
+    assert high == 1.0
     assert LOW_BOUND_OF_TOTAL_LOSS < low < 1.0
+
+
+@pytest.mark.parametrize(("lost", "total"), sorted(loss_reference()))
+def test_a_loss_quantity_equals_the_reference(lost: int, total: int) -> None:
+    """The ratio and both bounds equal values that Bolis did not compute."""
+    assert_equals_reference(loss_quantity(lost, total), lost, total)
+
+
+def test_the_interval_keeps_its_rules_at_every_count_of_a_pass() -> None:
+    """Every loss count of each total from 1 to 2000 keeps three rules.
+
+    The bounds lie in 0 to 1, the interval holds its own ratio, and a bound
+    equals the ratio only at no loss and at total loss. One case covers every
+    total, because one case per total adds 2000 lines to a report.
+    """
+    for total in range(1, FRAMES_PER_PASS + 1):
+        for lost in range(total + 1):
+            low, high = wilson_interval(lost, total)
+            ratio = lost / total
+            is_low_kept = low == 0.0 if lost == 0 else 0.0 < low < ratio
+            is_high_kept = high == 1.0 if lost == total else ratio < high < 1.0
+            assert is_low_kept, f"the lower bound of {lost}/{total} is {low}"
+            assert is_high_kept, f"the upper bound of {lost}/{total} is {high}"
+
+
+def test_the_interval_narrows_at_every_total_when_the_count_doubles() -> None:
+    """Twice the count at one loss gives a narrower interval."""
+    for total in range(1, FRAMES_PER_PASS + 1):
+        for lost in {0, 1, total // 2, total}:
+            low, high = wilson_interval(lost, total)
+            double_low, double_high = wilson_interval(2 * lost, 2 * total)
+            assert double_high - double_low < high - low, f"{lost}/{total}"
+
+
+def test_the_sent_packets_of_a_run_hold_whole_messages() -> None:
+    """The sent packets equal the sent messages times the packets of a message.
+
+    The counters come from two nodes, in the records of runs 1 and 2. The rule
+    holds for a pass without a send error, because a message that lacks a
+    packet does not count as sent.
+    """
+    payloads = set()
+    for name in ("bolis-1.json", "bolis-2.json"):
+        document = json.loads((DATA / name).read_text(encoding="utf-8"))
+        for entry in document["cells"]:
+            if not entry["valid"] or entry["sender"]["send_errors"]:
+                continue
+            payload = entry["condition"]["payload_bytes"]["value"]
+            sender = entry["sender"]
+            assert (
+                sender["packets_sent"]["value"]
+                == sender["messages_sent"]["value"] * PACKETS_PER_MESSAGE[payload]
+            )
+            payloads.add(payload)
+
+    assert payloads == set(PACKETS_PER_MESSAGE)
+    assert payloads >= set(PAYLOAD_BYTES_V2)
 
 
 def test_a_narrower_interval_follows_a_longer_pass() -> None:

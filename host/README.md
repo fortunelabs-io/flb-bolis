@@ -67,3 +67,13 @@ The script writes no evidence file. A number carries `[measured]` only when a fi
 ```
 
 `--runs` and `--seed` set the size and the seed of the simulation. The defaults produce the table of the record.
+
+`tools/loss_reference.py` computes the loss and its Wilson interval with statsmodels and writes `tests/data/loss-reference.json`. The host tests compare the package with that file. The script imports nothing from `bolis`, and neither the package nor its `dev` extra depends on statsmodels. Run the script in an environment of its own:
+
+```
+python3 -m venv <directory>
+<directory>/bin/pip install statsmodels==0.15.0
+<directory>/bin/python tools/loss_reference.py
+```
+
+The file states the version of statsmodels that computed it. Never edit the file by hand and never write values of Bolis into it.
