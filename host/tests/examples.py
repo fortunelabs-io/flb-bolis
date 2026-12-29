@@ -4,6 +4,9 @@ The schema cases and the writer cases both drive a complete record, so the
 builders sit here rather than in either module.
 """
 
+import json
+import math
+from pathlib import Path
 from typing import Any
 
 from bolis.record import loss_quantity
@@ -15,6 +18,11 @@ EXPECTED_BINS = 16
 # The three keys that a receiver states only for a pass that received a packet
 # (record docs/adr/2026-12-26-the-rssi-of-a-pass-without-packets.md).
 RSSI_KEYS = ("rssi_min_dbm", "rssi_mean_dbm", "rssi_max_dbm")
+
+# The widest difference between a value of the host and its reference value. It is
+# far above the rounding of a double, and far below the change that a z value of
+# 1.959964 or a continuity correction makes at every total of the fixture.
+REFERENCE_TOLERANCE = 1e-12
 
 # The run ID of the example record.
 EXAMPLE_RUN_ID = 2749382104
@@ -92,6 +100,37 @@ def receiver_counters() -> dict[str, Any]:
         "rssi_max_dbm": measured(-58.0),
         "rejected_lines": measured(0),
     }
+
+
+def loss_reference() -> dict[tuple[int, int], dict[str, float]]:
+    """Reads the reference values that tools/loss_reference.py wrote.
+
+    Returns:
+        The ratio and the two bounds of each case, by lost count and total.
+    """
+    path = Path(__file__).parent / "data" / "loss-reference.json"
+    cases = json.loads(path.read_text(encoding="utf-8"))["cases"]
+    return {(case["lost"], case["total"]): case for case in cases}
+
+
+def assert_equals_reference(quantity: dict[str, Any], lost: int, total: int) -> None:
+    """Compares one loss quantity with its reference values.
+
+    Args:
+        quantity: The ratio and the two bounds, each with its label.
+        lost: The count that failed.
+        total: The count that the share divides.
+    """
+    expected = loss_reference()[lost, total]
+    for key, name in (
+        ("ratio", "ratio"),
+        ("wilson_interval_low", "low"),
+        ("wilson_interval_high", "high"),
+    ):
+        value = quantity[key]["value"]
+        assert math.isclose(
+            value, expected[name], rel_tol=0.0, abs_tol=REFERENCE_TOLERANCE
+        ), f"{key} of {lost}/{total} is {value}, not {expected[name]}"
 
 
 def receiver_counters_without_packets() -> dict[str, Any]:

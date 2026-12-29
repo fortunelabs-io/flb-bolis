@@ -371,6 +371,8 @@ Each ratio divides counters that the same entry already states, over the cell an
 
 Message loss divides against the messages that the sender sent rather than the messages that the receiver saw, so a message that produced no fragment counts as lost. Each Wilson interval takes the same denominator as its ratio as the sample count. An entry whose `valid` is false states no loss quantity. A ratio whose denominator is zero is absent rather than zero ([`2026-11-13-loss-quantities-in-a-cell.md`](./adr/2026-11-13-loss-quantities-in-a-cell.md)).
 
+**The estimator.** The interval is the Wilson score interval at 95%, with $z = 1.96$ and without a continuity correction. The value of $z$ has two decimal places, as the formula of [thinkbook section 3](./fortunelabs_bolis_thinkbook.md#3-cost-and-loss-model) does. The value without rounding is 1.959964, and a program that uses it gets bounds that differ by at most $9.2 \times 10^{-6}$. At no loss the lower bound is exactly 0, and at total loss the upper bound is exactly 1. `host/tools/loss_reference.py` computes reference values with statsmodels, and a test compares the host with them. The comparison covers the arithmetic. It does not show that a node counts correctly.
+
 **Privacy.** No key of the format holds a MAC address, and no key holds a device identifier. The `declared` section holds what the user typed ([`2026-11-12-run-record-format.md`](./adr/2026-11-12-run-record-format.md), [specification section 7](./fortunelabs_bolis_spec.md#7-data-handling)).
 
 ## 8. The report
