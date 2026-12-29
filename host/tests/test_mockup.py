@@ -9,6 +9,8 @@ invents no number.
 import re
 from pathlib import Path
 
+from examples import record
+
 from bolis.mockup import (
     MOCKUP_NOTICE,
     PLACEHOLDER,
@@ -16,7 +18,13 @@ from bolis.mockup import (
     render_mockup,
     write_mockup,
 )
-from bolis.report import CLAIM_LIMIT, LABEL_LEGEND, LIMITS, WAIT_SHARE_LIMITS
+from bolis.report import (
+    CLAIM_LIMIT,
+    LABEL_LEGEND,
+    LIMITS,
+    WAIT_SHARE_LIMITS,
+    render,
+)
 
 # The page that the repository shows.
 COMMITTED_PAGE = Path(__file__).resolve().parents[2] / "docs" / "mockup-report.html"
@@ -74,6 +82,34 @@ def test_every_value_sits_in_angle_brackets() -> None:
     assert "&lt;placeholder&gt;" in text
     assert "&lt;run id&gt;" in text
     assert "&lt;timestamp&gt;" in text
+
+
+def test_the_sections_have_the_order_of_a_report() -> None:
+    """The mockup shows the shape of a report, so its sections keep the order."""
+    headings = re.findall(r"<h2>(.*?)</h2>", render_mockup())
+    report = re.findall(r"<h2>(.*?)</h2>", render(record(), "bolis-7.json"))
+
+    assert headings[0] == "What moved loss"
+    # A report names the pass in the heading of its charts, and a mockup has none.
+    assert headings == [
+        re.sub(r" in (broadcast|unicast) pass$", "", text) for text in report
+    ]
+
+
+def test_the_finding_precedes_the_band_the_interval_and_the_conditions() -> None:
+    """The result of the mockup has the order of the result of a report."""
+    page = render_mockup()
+    order = [
+        page.index(text)
+        for text in (
+            "A report names here the variables that moved loss",
+            "The drift band is",
+            "The baseline loss interval runs",
+            "A report names here each condition with too few valid visits",
+        )
+    ]
+
+    assert order == sorted(order)
 
 
 def test_the_page_carries_the_claim_limit_and_the_three_limits() -> None:
