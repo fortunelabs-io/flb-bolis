@@ -17,6 +17,7 @@ from examples import (
     configured,
     declared,
     derived,
+    empty_every_pass,
     receiver_counters_without_packets,
     record,
 )
@@ -322,6 +323,46 @@ def test_a_run_without_a_valid_baseline_cell_fails_the_pair() -> None:
     assert not verdict.intervals_overlap
     assert not verdict.passed
     assert "no interval" in format_verdict(verdict)
+
+
+@pytest.mark.parametrize("empty_runs", [(7,), (8,), (7, 8)])
+def test_a_run_without_packets_fails_the_pair(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], empty_runs: tuple[int, ...]
+) -> None:
+    """The command exits with status 3 and names each run without packets."""
+    paths = []
+    for document in passing_pair():
+        run_id = document["run"]["run_id"]
+        if run_id in empty_runs:
+            empty_every_pass(document)
+        path = tmp_path / f"bolis-{run_id}.json"
+        path.write_text(json.dumps(document), encoding="utf-8")
+        paths.append(path)
+
+    # The read checks each record against the schema.
+    verdict = judge_pair(*(read_record(path) for path in paths))
+
+    # The visits are complete, so they are not what fails the pair.
+    assert verdict.visits_met
+    assert verdict.lists_identical is None
+    assert not verdict.passed
+    assert main(["pair", *map(str, paths)]) == EXIT_NOT_PASSED
+    printed = capsys.readouterr().out
+    assert "run 7 and run 8 does not pass." in printed
+    for run_id in (7, 8):
+        reason = (
+            f"Reason: the receiver of run {run_id} counted no packet as received.\n"
+        )
+        assert (reason in printed) == (run_id in empty_runs)
+    assert "not compared, because a run counted no packet as received." in printed
+
+
+def test_a_pair_with_packets_states_no_reason() -> None:
+    """The text of every other pair does not change."""
+    for pair in (passing_pair(), (read_record(RUN_1), read_record(RUN_2))):
+        printed = format_verdict(judge_pair(*pair))
+        assert "Reason:" not in printed
+        assert "no packet" not in printed
 
 
 def _grid(document: dict[str, Any]) -> None:

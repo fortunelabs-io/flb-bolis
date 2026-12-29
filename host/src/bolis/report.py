@@ -93,6 +93,16 @@ BASELINE_TRIM_DIVISOR = 4
 # rounding error of the subtraction stays far below it.
 RATIO_TOLERANCE = 1e-9
 
+# The counters of a receiver that hold packets outside packets_received, with the
+# name that the terminal and the report state. A corrupt packet and a dropped
+# packet reached the node, so a packets_received of 0 does not show that no packet
+# arrived (decision 2026-12-29-a-run-without-received-packets.md).
+OTHER_PACKET_TITLES = {
+    "foreign_packets": "Foreign packets",
+    "corrupt_packets": "Corrupt packets",
+    "dropped_packets": "Dropped packets",
+}
+
 # The sentence that explains the shaded range of every chart.
 SHADED_RANGE = (
     "The shaded range is the baseline loss interval, and its width is the drift band."
@@ -880,6 +890,7 @@ class Finding(Enum):
     NOT_MOVED = "not moved"
     TOO_FEW_VISITS = "too few visits"
     GRID = "grid"
+    NO_PACKETS = "no packets"
 
 
 @dataclass(frozen=True)
@@ -899,6 +910,51 @@ class PassResult:
     moved: list[dict[str, Any]]
 
 
+def is_without_packets(cells: Sequence[Mapping[str, Any]]) -> bool:
+    """Returns whether a run is a run without received packets.
+
+    The rule reads every pass of the run together (decision
+    2026-12-29-a-run-without-received-packets.md).
+
+    Args:
+        cells: The cells section of the record.
+
+    Returns:
+        True when the run holds at least one valid pass and the receiver counted
+        0 received packets in every valid pass.
+    """
+    counts = [
+        _value(cell["receiver"]["packets_received"])
+        for cell in cells
+        if cell.get("valid") is True
+    ]
+    return bool(counts) and not any(counts)
+
+
+def other_packets(cells: Sequence[Mapping[str, Any]]) -> list[tuple[str, int]]:
+    """Returns the packets that a receiver counted outside packets_received.
+
+    Args:
+        cells: The cells section of the record.
+
+    Returns:
+        The title and the sum over the valid passes of each counter of
+        OTHER_PACKET_TITLES whose sum is above 0.
+    """
+    sums = [
+        (
+            title,
+            sum(
+                int(_value(cell["receiver"][key]))
+                for cell in cells
+                if cell.get("valid") is True
+            ),
+        )
+        for key, title in OTHER_PACKET_TITLES.items()
+    ]
+    return [(title, count) for title, count in sums if count > 0]
+
+
 def pass_result(
     cells: Sequence[Mapping[str, Any]],
     baseline: Mapping[str, Any],
@@ -907,8 +963,11 @@ def pass_result(
 ) -> PassResult:
     """Computes the result of one pass.
 
+    A run without received packets gives that finding for each of its passes,
+    before the plan, the visits, and the rule for moved loss.
+
     Args:
-        cells: The cells section of the record.
+        cells: The cells section of the record, with every pass of the run.
         baseline: The baseline condition of the run.
         pass_name: The pass, broadcast or unicast.
         plan: The plan of the run, default or grid.
@@ -917,6 +976,8 @@ def pass_result(
         The baseline loss interval and what the rule for moved loss states.
     """
     interval = baseline_interval(cells, baseline, pass_name)
+    if is_without_packets(cells):
+        return PassResult(interval, Finding.NO_PACKETS, [])
     if plan == GRID_PLAN:
         return PassResult(interval, Finding.GRID, [])
     if not any(
@@ -1005,6 +1066,13 @@ def _paragraph(
             f"drops {interval.dropped} of those cells at each end.</p>"
         )
 
+    if result.finding is Finding.NO_PACKETS:
+        lines.append(
+            "<p>The receiver counted no packet as received in this run, so this "
+            "report names no variable.</p>"
+        )
+        return "".join(lines)
+
     if result.finding is Finding.GRID:
         lines.append(
             "<p>The grid plan visits each condition once, so this report names no "
@@ -1032,6 +1100,22 @@ def _paragraph(
     )
     lines.append(f"<p>These variables moved loss on this pass.</p><ul>{items}</ul>")
     return "".join(lines)
+
+
+def _other_packets(cells: Sequence[Mapping[str, Any]]) -> str:
+    """Builds the list of the other packets of a run without received packets."""
+    counts = other_packets(cells) if is_without_packets(cells) else []
+    if not counts:
+        return ""
+    return (
+        "<p>Over all valid passes of this run, the receiver counted these packets, "
+        "which do not count as received.</p><ul>"
+        + "".join(
+            f"<li>{_text(title)}: {labelled_no_link(count, 'derived')}.</li>"
+            for title, count in counts
+        )
+        + "</ul>"
+    )
 
 
 def _charts(
@@ -1278,6 +1362,8 @@ def render(document: Mapping[str, Any], record_name: str) -> str:
                 cells, setup["baseline"], pass_name, record_name, str(run["plan"])
             )
         )
+
+    body.append(_other_packets(cells))
 
     body.append(_histograms(cells, record_name))
 
