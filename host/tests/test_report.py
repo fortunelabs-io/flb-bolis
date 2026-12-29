@@ -35,6 +35,7 @@ from bolis.report import (
     _CHART_RIGHT,
     _CHART_TOP,
     _CHART_WIDTH,
+    _SQUARE_SIDE,
     BASELINE,
     CLAIM_LIMIT,
     LIMITS,
@@ -217,6 +218,12 @@ def document_with(cells: list[dict[str, Any]], **run: object) -> dict[str, Any]:
     built["cells"] = cells
     built["run"].update(run)
     return built
+
+
+def empty_every_pass_of(document: dict[str, Any]) -> dict[str, Any]:
+    """Returns the record as a run without received packets."""
+    empty_every_pass(document)
+    return document
 
 
 def test_a_cell_that_repeats_the_baseline_is_a_baseline_cell() -> None:
@@ -733,6 +740,133 @@ def test_the_report_states_when_no_variable_moved_loss() -> None:
     assert "No variable moved loss" in page
 
 
+def result_of(page: str) -> str:
+    """Returns the section of the page that states what moved loss."""
+    start = page.index("<h2>What moved loss</h2>")
+    return page[start : page.index("<h2>", start + 1)]
+
+
+@pytest.mark.parametrize(
+    ("document", "headings"),
+    [
+        pytest.param(
+            document_with(two_channels(LOW_LOSSES, HIGH_LOSSES)),
+            ["Loss by variable in broadcast pass"],
+            id="complete",
+        ),
+        pytest.param(
+            document_with(
+                two_channels(LOW_LOSSES, HIGH_LOSSES),
+                status="stopped",
+                stopped_reason="cell 60 stopped the run: silence",
+            ),
+            ["Loss by variable in broadcast pass"],
+            id="stopped",
+        ),
+        pytest.param(
+            document_with([cell(0), cell(0, unicast=True)], mode="unicast"),
+            [
+                "Loss by variable in broadcast pass",
+                "Loss by variable in unicast pass",
+                "Send-to-callback time",
+            ],
+            id="unicast",
+        ),
+    ],
+)
+def test_the_result_is_the_first_section_of_the_report(
+    document: dict[str, Any], headings: list[str]
+) -> None:
+    """A reader meets the result before the condition and the charts."""
+    page = render(document, RECORD_NAME)
+
+    assert re.findall(r"<h2>(.*?)</h2>", page)[: 3 + len(headings)] == [
+        "What moved loss",
+        "Test condition",
+        "Declared geometry",
+        *headings,
+    ]
+    # The title, the claim limit, the notice of a stopped run, and the line with
+    # the times and the plan stand above the result, and nothing else does.
+    above = page[page.index("<body>") : page.index("<h2>")]
+    blocks = re.findall(r"<(?:h1|p)[ >].*?</(?:h1|p)>", above)
+    notice = ["This run stopped"] if document["run"]["status"] == "stopped" else []
+    expected = ["Bolis run", CLAIM_LIMIT, *notice, "Started "]
+    assert len(blocks) == len(expected)
+    for block, text in zip(blocks, expected, strict=True):
+        assert text in block
+    assert above == "<body>" + "".join(blocks)
+
+
+@pytest.mark.parametrize(
+    ("document", "finding"),
+    [
+        pytest.param(
+            document_with(two_channels(LOW_LOSSES, HIGH_LOSSES[:2])),
+            "No variable moved loss on this pass.",
+            id="not moved",
+        ),
+        pytest.param(
+            document_with(
+                [
+                    *two_channels(LOW_LOSSES, HIGH_LOSSES),
+                    cell(60, power=80, valid=False),
+                ]
+            ),
+            "These variables moved loss on this pass.",
+            id="moved",
+        ),
+        pytest.param(
+            document_with([cell(0), cell(1, channel=SWEPT_CHANNEL_LOW)]),
+            "No condition holds 3 valid visits",
+            id="too few visits",
+        ),
+        pytest.param(
+            document_with([cell(0)], plan="grid"),
+            "The grid plan visits each condition once",
+            id="stored grid",
+        ),
+        pytest.param(
+            empty_every_pass_of(document_with([cell(0)])),
+            "The receiver counted no packet as received in this run",
+            id="no packets",
+        ),
+    ],
+)
+def test_the_finding_is_the_first_sentence_of_a_pass(
+    document: dict[str, Any], finding: str
+) -> None:
+    """The band, the interval, and the excluded conditions follow the finding."""
+    result = result_of(render(document, RECORD_NAME))
+    _, broadcast = result.split("<h3>The broadcast pass</h3>")
+
+    assert broadcast.startswith(f"<p>{finding}")
+    order = [
+        broadcast.index(text)
+        for text in (
+            finding,
+            "The drift band is",
+            "The baseline loss interval runs",
+            "The rule excludes these conditions",
+        )
+        if text in broadcast
+    ]
+    # A stored grid and a run without received packets exclude no condition.
+    excludes = "this report names no variable" not in broadcast
+    assert len(order) == (4 if excludes else 3)
+    assert order == sorted(order)
+
+
+def test_each_pass_of_a_unicast_run_starts_with_its_own_finding() -> None:
+    """Two passes hold two results, and each one starts with its finding."""
+    cells = two_channels(LOW_LOSSES, HIGH_LOSSES)
+    cells += [cell(entry["cell_id"], unicast=True) for entry in cells]
+    result = result_of(render(document_with(cells, mode="unicast"), RECORD_NAME))
+
+    assert "<h3>The broadcast pass</h3><p>These variables moved loss" in result
+    assert "<h3>The unicast pass</h3><p>No condition holds" in result
+
+
 def test_the_report_states_when_the_rule_can_judge_no_condition() -> None:
     """A record of one visit per condition reads as unjudged, not as no effect."""
     document = document_with(two_channels(LOW_LOSSES[:1], HIGH_LOSSES[:1]))
@@ -817,7 +951,10 @@ def test_every_mark_of_a_chart_sits_inside_its_plot_area() -> None:
                 assert _CHART_LEFT - 1 <= float(element.get("cx", "0")) <= right + 1
             if tag == "rect":
                 assert float(element.get("height", "0")) >= 0
-                assert _CHART_TOP - 1 <= float(element.get("y", "0")) <= bottom + 1
+                # A square reads at its center, and a band at its edges.
+                offset = _SQUARE_SIDE / 2 if element.get("class") == "msg" else 0
+                y = float(element.get("y", "0")) + offset
+                assert _CHART_TOP - 1 <= y <= bottom + 1
 
 
 def chart_of(page: str, title: str) -> ElementTree.Element:
@@ -861,6 +998,36 @@ def test_the_message_loss_of_a_payload_sits_at_that_payload() -> None:
     assert squares == {max(points)}
 
 
+def test_the_center_of_a_square_stands_at_its_message_loss() -> None:
+    """A square reads at its center, as a circle does, from 0 to the highest loss.
+
+    Each visit has one loss for its packets and its messages, so the center of
+    its square and the center of its circle share one height.
+    """
+    losses = [loss_quantity(lost, 2000) for lost in (0, 50, 200)]
+    cells = visits(FIRST_HIGH_CELL, losses, payload=2940)
+    for entry, loss in zip(cells, losses, strict=True):
+        entry["message_loss"] = loss
+    chart = chart_of(render(document_with(cells), RECORD_NAME), "Payload size (bytes)")
+
+    circles = [float(mark.get("cy", "0")) for mark in chart.iter("circle")]
+    squares = [
+        float(mark.get("y", "0")) + float(mark.get("height", "0")) / 2
+        for mark in chart.iter("rect")
+        if mark.get("class") == "msg"
+    ]
+    assert squares == pytest.approx(circles, abs=0.11)
+
+    # The axis ends at 1.1 times the highest upper bound of the chart.
+    bottom = _CHART_HEIGHT - _CHART_BOTTOM
+    highest = losses[-1]["ratio"]["value"]
+    top = 1.1 * losses[-1]["wilson_interval_high"]["value"]
+    assert squares[0] == pytest.approx(bottom)
+    assert squares[-1] == pytest.approx(
+        bottom - (bottom - _CHART_TOP) * highest / top, abs=0.11
+    )
+
+
 def test_a_chart_shades_the_baseline_loss_interval() -> None:
     """One outlier of the baseline cells does not widen the shaded range."""
     calm = [0.004, 0.005, 0.005, 0.006]
@@ -895,7 +1062,7 @@ def test_a_message_loss_above_every_packet_loss_stays_on_the_chart() -> None:
         if mark.get("class") == "msg"
     ]
     assert len(squares) == len(HIGH_LOSSES)
-    assert min(squares) >= _CHART_TOP
+    assert min(squares) + _SQUARE_SIDE / 2 >= _CHART_TOP
 
 
 @pytest.mark.parametrize(

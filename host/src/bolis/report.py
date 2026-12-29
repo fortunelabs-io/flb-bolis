@@ -138,6 +138,9 @@ _CHART_RIGHT = 16
 _CHART_TOP = 16
 _CHART_BOTTOM = 44
 
+# The side of the square of a message loss, in units of the viewBox.
+_SQUARE_SIDE = 6
+
 # A histogram carries the width of a chart, so one font size renders at the
 # same height on both. A viewBox narrower than a chart scales its text up.
 _HISTOGRAM_HEIGHT = 160
@@ -720,8 +723,9 @@ def _chart(
     for point in extra:
         x = x_of[point["x"]]
         parts.append(
-            f'<rect class="msg" x="{x - 3:.1f}" '
-            f'y="{y_of(point["ratio"]):.1f}" width="6" height="6"></rect>'
+            f'<rect class="msg" x="{x - _SQUARE_SIDE / 2:.1f}" '
+            f'y="{y_of(point["ratio"]) - _SQUARE_SIDE / 2:.1f}" '
+            f'width="{_SQUARE_SIDE}" height="{_SQUARE_SIDE}"></rect>'
         )
 
     parts.append(
@@ -1018,6 +1022,44 @@ def _visits(
     return f"{_text(_digits(visits[0]['x']))} states {ratios}"
 
 
+def _finding(result: PassResult, quantity: str, record_name: str) -> str:
+    """States what the rule for moved loss found on one pass.
+
+    Args:
+        result: The result of the pass.
+        quantity: The loss quantity of the pass.
+        record_name: The file name of the run record.
+
+    Returns:
+        One paragraph, and the list of the variables that moved loss if the
+        pass has one.
+    """
+    if result.finding is Finding.MOVED:
+        items = "".join(
+            f"<li>{_text(VARIABLE_TITLES[entry['variable']])}: "
+            f"{_visits(entry['low'], quantity, record_name)}. "
+            f"{_visits(entry['high'], quantity, record_name)}.</li>"
+            for entry in result.moved
+        )
+        return f"<p>These variables moved loss on this pass.</p><ul>{items}</ul>"
+    sentences = {
+        Finding.NOT_MOVED: "No variable moved loss on this pass.",
+        Finding.TOO_FEW_VISITS: (
+            f"No condition holds {VISITS_PER_CONDITION} valid visits, so the rule "
+            "cannot name a variable on this pass."
+        ),
+        Finding.GRID: (
+            "The grid plan visits each condition once, so this report names no "
+            "variable."
+        ),
+        Finding.NO_PACKETS: (
+            "The receiver counted no packet as received in this run, so this "
+            "report names no variable."
+        ),
+    }
+    return f"<p>{sentences[result.finding]}</p>"
+
+
 def _paragraph(
     cells: Sequence[Mapping[str, Any]],
     baseline: Mapping[str, Any],
@@ -1026,6 +1068,9 @@ def _paragraph(
     plan: str,
 ) -> str:
     """Builds the paragraph that names the variables that moved loss.
+
+    The finding comes first. The drift band, the baseline loss interval, and
+    the excluded conditions follow it.
 
     Args:
         cells: The cells section of the record.
@@ -1040,7 +1085,10 @@ def _paragraph(
     quantity = PASS_QUANTITY[pass_name]
     result = pass_result(cells, baseline, pass_name, plan)
     interval = result.interval
-    lines = [f"<h3>The {_text(pass_name)} pass</h3>"]
+    lines = [
+        f"<h3>The {_text(pass_name)} pass</h3>",
+        _finding(result, quantity, record_name),
+    ]
     if interval is None:
         lines.append(
             "<p>This pass holds no valid baseline cell, so it has no baseline "
@@ -1066,39 +1114,9 @@ def _paragraph(
             f"drops {interval.dropped} of those cells at each end.</p>"
         )
 
-    if result.finding is Finding.NO_PACKETS:
-        lines.append(
-            "<p>The receiver counted no packet as received in this run, so this "
-            "report names no variable.</p>"
-        )
-        return "".join(lines)
-
-    if result.finding is Finding.GRID:
-        lines.append(
-            "<p>The grid plan visits each condition once, so this report names no "
-            "variable.</p>"
-        )
-        return "".join(lines)
-
-    lines.append(_short_conditions(cells, baseline, pass_name))
-    if result.finding is Finding.TOO_FEW_VISITS:
-        lines.append(
-            f"<p>No condition holds {VISITS_PER_CONDITION} valid visits, so the rule "
-            f"cannot name a variable on this pass.</p>"
-        )
-        return "".join(lines)
-
-    if result.finding is Finding.NOT_MOVED:
-        lines.append("<p>No variable moved loss on this pass.</p>")
-        return "".join(lines)
-
-    items = "".join(
-        f"<li>{_text(VARIABLE_TITLES[entry['variable']])}: "
-        f"{_visits(entry['low'], quantity, record_name)}. "
-        f"{_visits(entry['high'], quantity, record_name)}.</li>"
-        for entry in result.moved
-    )
-    lines.append(f"<p>These variables moved loss on this pass.</p><ul>{items}</ul>")
+    # The rule judges no condition of these two findings, so it excludes none.
+    if result.finding not in (Finding.NO_PACKETS, Finding.GRID):
+        lines.append(_short_conditions(cells, baseline, pass_name))
     return "".join(lines)
 
 
@@ -1342,6 +1360,15 @@ def render(document: Mapping[str, Any], record_name: str) -> str:
         f"Plan {_text(run['plan'])}, mode {_text(run['mode'])}, Bolis "
         f"{_text(run['bolis_version'])}. Seed "
         f"{labelled(run['seed'], '/run/seed/value', record_name)}.</p>",
+        # The result comes first, so a reader meets it on the first screen.
+        "<h2>What moved loss</h2>",
+        *(
+            _paragraph(
+                cells, setup["baseline"], pass_name, record_name, str(run["plan"])
+            )
+            for pass_name in passes
+        ),
+        _other_packets(cells),
         "<h2>Test condition</h2><table>"
         + _condition_rows(setup, document["firmware"], run, record_name)
         + "</table>",
@@ -1354,16 +1381,6 @@ def render(document: Mapping[str, Any], record_name: str) -> str:
     for pass_name in passes:
         body.append(f"<h2>Loss by variable in {_text(pass_name)} pass</h2>")
         body.append(_charts(cells, setup, pass_name, payload_limit_bytes))
-
-    body.append("<h2>What moved loss</h2>")
-    for pass_name in passes:
-        body.append(
-            _paragraph(
-                cells, setup["baseline"], pass_name, record_name, str(run["plan"])
-            )
-        )
-
-    body.append(_other_packets(cells))
 
     body.append(_histograms(cells, record_name))
 

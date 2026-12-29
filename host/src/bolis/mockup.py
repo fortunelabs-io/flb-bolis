@@ -189,12 +189,9 @@ def render_mockup() -> str:
         "<p>Started &lt;timestamp&gt;, ended &lt;timestamp&gt;. Plan &lt;plan&gt;, "
         "mode &lt;mode&gt;, Bolis &lt;version&gt;. Seed "
         f"{placeholder('configured')}.</p>"
-        f"<h2>Test condition</h2><table>{condition}</table>"
-        f"<h2>Declared geometry</h2><table>{declared}</table>"
-        "<h2>Loss by variable</h2>"
-        f"<p>{SHADED_RANGE}</p>"
-        f"{charts}"
         "<h2>What moved loss</h2>"
+        "<p>A report names here the variables that moved loss, with the two "
+        "conditions of each one and the value of every visit.</p>"
         "<p>The drift band is "
         f"{placeholder('derived')} of &lt;loss quantity&gt;, from &lt;count&gt; "
         "baseline cells.</p>"
@@ -202,8 +199,11 @@ def render_mockup() -> str:
         f"{placeholder('derived')}. It drops &lt;count&gt; of those cells at each "
         "end.</p>"
         "<p>A report names here each condition with too few valid visits.</p>"
-        "<p>A report names here the variables that moved loss, with the two "
-        "conditions of each one and the value of every visit.</p>"
+        f"<h2>Test condition</h2><table>{condition}</table>"
+        f"<h2>Declared geometry</h2><table>{declared}</table>"
+        "<h2>Loss by variable</h2>"
+        f"<p>{SHADED_RANGE}</p>"
+        f"{charts}"
         f'<h2>Coverage and limits</h2><ul class="limits">{limits}</ul>'
         # The placeholder carries no link, because no run produced this page.
         # The banner below states the pair a second time, with its pass test.
