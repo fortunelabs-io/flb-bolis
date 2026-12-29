@@ -505,7 +505,6 @@ The status of a decision record and the status of a deviation record change unde
 
 ## 13. What this file does not state
 
-- The values of the placeholders in specification sections 5, 8.4, 9, and 11 ([specification section 13](./fortunelabs_bolis_spec.md#13-open-items)).
 - Whether a sample peer firmware is included for users with one ESP32 ([specification section 13](./fortunelabs_bolis_spec.md#13-open-items)).
 - Whether a field version follows v0, or waits for demand from three users ([specification section 13](./fortunelabs_bolis_spec.md#13-open-items)).
 - The split between the base at Fortunelabs HK and the v0 layer at PT Indonesia ([specification section 10](./fortunelabs_bolis_spec.md#10-entity-handling), [specification section 13](./fortunelabs_bolis_spec.md#13-open-items)).
