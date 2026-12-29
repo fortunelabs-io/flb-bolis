@@ -15,5 +15,6 @@ Each row names the purpose of a directory. The status line above states which pa
 | `host/` | The Python package `bolis`, with `pyproject.toml`, `src/bolis/`, and `tests/` |
 | `schema/` | The JSON Schema of the run record format |
 | `docs/` | The Doxygen configuration and the MISRA compliance files |
+| `CHANGELOG.md` | The limits of the first release, and the changes of each version |
 | `docs/adr/` | The decision records |
 | `docs/record-lifecycle.md` | The status lifecycle of a decision record and of a deviation record |

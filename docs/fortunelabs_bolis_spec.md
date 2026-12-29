@@ -2,7 +2,7 @@
 
 *Fortune Labs. Working statement, v0.4. 2026-10-01.*
 
-This page specifies the first product. Every item is a `[proposal]` until a run confirms it. No number on this page is `[measured]`. A value in angle brackets is a placeholder set before the work starts. Section 14 lists the decision records behind this version. The Bolis thinkbook (v0.2) holds the theory and the high-level design.
+This page specifies the first product. Every item is a `[proposal]` until a run confirms it. No number on this page is `[measured]`. The limits in sections 5, 8.4, 9, and 11 were set on 2026-12-29, and [`CHANGELOG.md`](../CHANGELOG.md) records them. Section 14 lists the decision records behind this version. The Bolis thinkbook (v0.2) holds the theory and the high-level design.
 
 **Change from v0.3.** Seven decision records changed this specification. Bolis is now prebuilt firmware plus a host CLI, and the user flow starts with the installation of the host package (sections 3, 5, and 8.2). Section 4 states the loss metric, the send mode, the PHY rate, the minimum ESP-IDF version, the payload limit, and the sweep plan. Section 6 states the test condition, the number labels, and the reproducibility rule. Sections 12 and 13 follow these changes. Section 14 is new.
 
@@ -105,7 +105,7 @@ Bolis is a bench tool for ESP-NOW. It consists of firmware for two ESP32 nodes a
 4. Run one host command with the baseline configuration.
 5. Receive one report file.
 
-Steps 1 to 4 take about `<10>` minutes. A user who needs more time exposes a defect in the documentation or the API. The defect is logged as such.
+Steps 1 to 4 take about 25 minutes `[proposal]`. This time includes the default broadcast sweep of step 4, whose duration [`design.md`](./design.md#6-the-sweep) states. It does not cover a unicast run, which takes longer. A user who needs more time exposes a defect in the documentation or the API. The defect is logged as such.
 
 A user who needs a specific ESP-IDF version or sdkconfig builds the example project `examples/bench` from source. That path needs ESP-IDF v5.5 or later.
 
@@ -162,7 +162,7 @@ Each reply is logged with the date, the thread, and the outcome. The outcome has
 
 ### 8.4 Publication rhythm
 
-Twelve short honest entries across a year outperform one long entry (Threshold Bet 4.5). One log entry is published per `<n>` weeks. An entry reports one experiment with its condition, its result, and its artifact link. A failed run has the same form as any other entry.
+Twelve short honest entries across a year outperform one long entry (Threshold Bet 4.5). One log entry is published every 4 weeks `[proposal]`. An entry reports one experiment with its condition, its result, and its artifact link. A failed run has the same form as any other entry.
 
 ### 8.5 Where v0 does not go
 
@@ -192,11 +192,11 @@ Success has three levels. Only the first two define v0.
 
 | Level | Condition | Reading |
 |---|---|---|
-| Discovery | `<k>` independent installs, corrections, or traceable enquiries arrive within `<N>` weeks | Fortune Labs is found through the product |
-| Data | `<j>` shared records enter the corpus | Loop A receives field-adjacent input |
+| Discovery | At least 3 `[proposal]` independent installs, corrections, or traceable enquiries arrive within the window | Fortune Labs is found through the product |
+| Data | At least 1 `[proposal]` shared record enters the corpus within the window | Loop A receives field-adjacent input |
 | Money | A person pays for interpretation, integration, or a follow-up audit | A bonus. It opens a later step |
 
-The limits `<k>`, `<j>`, `<N>`, and the outreach count `<M>` are set before the first post and recorded in the changelog.
+The window is 12 weeks `[proposal]` and starts on the date of the first post. The outreach count is 10 `[proposal]` direct replies within the window, as the log of section 8.3 counts them. These four values are set before the first post, and the changelog records them.
 
 | Result at the limit | Reading | Response |
 |---|---|---|
@@ -222,7 +222,7 @@ Contributor agreements assign IP to Fortunelabs HK. Client contracts let anonymo
 
 ## 11. Support limit
 
-The support limit is `<h>` hours per week for issues and questions. Items beyond the limit wait. A support load that grows past the limit is a signal to improve the documentation, and hours stay fixed.
+The support limit is 2 hours per week `[proposal]` for issues and questions. Items beyond the limit wait. A support load that grows past the limit is a signal to improve the documentation, and hours stay fixed.
 
 ---
 
@@ -232,13 +232,13 @@ The support limit is `<h>` hours per week for issues and questions. Items beyond
 2. One command writes the report without manual edits.
 3. The repository holds a license, a README, a labeled mockup report, and a release with one firmware image and its hash per supported chip.
 4. The host package is on PyPI under the cleared name.
-5. The distribution log exists, and the limits `<k>`, `<j>`, `<N>`, `<M>`, `<n>`, and `<h>` are recorded in the changelog.
+5. The distribution log exists, and the changelog records the seven values that sections 5, 8.4, 9, and 11 state.
 
 ---
 
 ## 13. Open items
 
-1. The values of the placeholders in sections 5, 8.4, 9, and 11.
+1. Settled on 2026-12-29: sections 5, 8.4, 9, and 11 state the values that were placeholders. The item keeps its number, because other files cite the items by number.
 2. Whether a sample peer firmware is included for users with one ESP32.
 3. Whether a field version follows v0, or waits for demand from three users.
 4. The ADR for the split between the base at HK and the v0 layer at PT.
