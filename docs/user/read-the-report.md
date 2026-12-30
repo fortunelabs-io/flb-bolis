@@ -2,7 +2,7 @@
 
 # Read the report
 
-The result is the first sentence below the heading "What moved loss": it names each variable that moved loss, or it states that no variable did.
+The result is the first sentence below the heading "What moved loss": it names each variable that changed the loss, or it states that no variable did. In a report, "moved loss" means "changed the loss".
 
 One run does not show that the result repeats. [A second run](#verify-a-result) can test that.
 
@@ -16,12 +16,12 @@ Three limits apply to every report:
 
 | Report text | Meaning |
 |---|---|
-| "These variables moved loss on this pass." | [A variable moved loss](#a-variable-moved-loss) |
-| "No variable moved loss on this pass." | [No variable moved loss](#no-variable-moved-loss), which is a valid result |
+| "These variables moved loss on this pass." | [A variable changed the loss](#a-variable-changed-the-loss) |
+| "No variable moved loss on this pass." | [No variable changed the loss](#no-variable-changed-the-loss), which is a valid result |
 | "The receiver counted no packet as received in this run" | [No packet arrived](#no-packet-arrived), so the run has no result |
 | "This run stopped before the end of its plan." | [The run stopped](#the-run-stopped), so the result is not complete |
 
-## A variable moved loss
+## A variable changed the loss
 
 A **variable** is the channel, the transmit power, or the payload size. A **value** is one state of a variable, such as channel 8. This example is a part of the report of [run 4119056689](../../evidence/2026-12-28-the-run-options-and-a-lost-cable.md), which had a baseline of channel 6, 15 dBm, and 250 bytes `[configured]`:
 
@@ -33,7 +33,7 @@ A **variable** is the channel, the transmit power, or the payload size. A **valu
 >
 > The baseline loss interval runs from 0 `[derived]` to 0.0010 `[derived]`. It drops 6 of those cells at each end.
 
-**Result.** The channel moved loss. Channel 8 lost no packet, and channel 1 lost packets each time. The report names the two channels with the largest difference.
+**Result.** The channel changed the loss. Channel 8 lost no packet, and channel 1 lost packets each time. The report names the two channels with the largest difference.
 
 **Numbers.** A loss of 0.0255 is 2.55%, so 51 `[derived]` of 2000 `[measured]` packets did not arrive. The terminal shows the same loss as a percentage. Each channel has three numbers, because Bolis visits each value three times during the sweep.
 
@@ -41,7 +41,7 @@ A **variable** is the channel, the transmit power, or the payload size. A **valu
 
 **Drift band.** The drift band is the width of that interval. It shows how much the loss changes while every variable stays the same. A difference that is not larger than the drift band does not count.
 
-**Rule.** A variable moved loss only if two of its values differ in all three visits, and by more than the drift band. In the example, the lowest loss of channel 1 is 0.0065, the highest loss of channel 8 is 0, and the drift band is 0.0010. [The decision record](../adr/2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md) states the full rule.
+**Rule.** Bolis names a variable only if two of its values differ in all three visits, and by more than the drift band. In the example, the lowest loss of channel 1 is 0.0065, the highest loss of channel 8 is 0, and the drift band is 0.0010. [The decision record](../adr/2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md) states the full rule.
 
 ### Chart
 
@@ -62,7 +62,7 @@ In the chart of the payload size, open squares show the loss of whole messages. 
 
 At this baseline, channel 8 lost fewer packets than channel 1. The report does not state why. Before you rely on a result, [verify it](#verify-a-result).
 
-## No variable moved loss
+## No variable changed the loss
 
 This is a valid result. It states that no variable changed the loss by more than the drift band. This example is a part of [the sample report](https://fortunelabs-io.github.io/flb-bolis/bolis-3.html):
 
@@ -72,7 +72,7 @@ This is a valid result. It states that no variable changed the loss by more than
 >
 > The baseline loss interval runs from 0 `[derived]` to 0.0005 `[derived]`. It drops 6 of those cells at each end.
 
-**Result.** At this baseline and in this position, the channel, the transmit power, and the payload size did not move loss.
+**Result.** At this baseline and in this position, the channel, the transmit power, and the payload size did not change the loss.
 
 **Usual loss.** The link can still lose packets. The baseline loss interval shows the usual loss of the link. If the interval is high, the link loses packets at every value.
 

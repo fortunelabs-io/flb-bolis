@@ -42,7 +42,7 @@ board is not in the list, use a USB cable that carries data.
 **Action.**
 
 1. Connect both boards to the computer, each with its own cable.
-2. If a connected board is not in the list, use another cable. Some USB cables carry power only.
+2. If a connected board is not in the list, make sure that you use a USB data cable.
 3. Check that the cable is in the [UART connector](./hardware.md#uart-connector).
 
 **Expected result.** `bolis flash` without ports lists two ports.

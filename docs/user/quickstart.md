@@ -10,7 +10,7 @@ Your first report takes five steps: install Bolis, connect two boards, write the
 ## Requirements
 
 - **Boards:** two ESP32-S3 boards, each with a USB-UART bridge. [Check your boards](./hardware.md#supported-boards) before you continue.
-- **Cables:** two USB cables that carry data.
+- **Cables:** two USB data cables.
 - **Computer:** Python 3.10 or later.
 - **Firmware:** Bolis replaces the firmware on both boards.
 - **Time:** about 25 minutes `[proposal]` for steps 1 to 4. The sweep alone took 14 min 5 s `[measured]` in [the run of 2026-12-26](../../evidence/2026-12-26-the-guided-run-on-two-nodes.md).
@@ -89,7 +89,7 @@ Bolis writes the firmware to one board and then to the other:
 Both nodes run the image that this package carries.
 ```
 
-A **node** is a board that runs the firmware of Bolis. Your terminal shows more lines than this example. The lines between the steps come from esptool, the program that writes the firmware. The two lines before the last one describe your boards.
+A **node** is a board that runs the firmware of Bolis. Your terminal shows more lines than this example.
 
 **Expected result.** The last line is `Both nodes run the image that this package carries.` If not, see [Flash](./troubleshooting.md#flash).
 
@@ -155,7 +155,7 @@ name each other with --run-id and --pair, on two days (UTC).
 
 **Expected result.** The first line starts with `Success`, and the end names a report. If not, see [Run](./troubleshooting.md#run).
 
-Your numbers will differ. `Result: no variable moved loss.` is a valid result too. [Read the report](./read-the-report.md) explains each number.
+Your numbers will differ. `Result: no variable moved loss.` means that no variable changed the loss, which is a valid result too. [Read the report](./read-the-report.md) explains each number.
 
 ## 5. Open the report
 

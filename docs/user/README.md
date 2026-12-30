@@ -4,12 +4,12 @@
 
 Bolis shows which variable changes the packet loss of an ESP-NOW link between two ESP32-S3 boards. A **variable** is the channel, the transmit power, or the payload size. A **value** is one state of a variable, such as channel 8.
 
-**Loss** is the share of the sent packets that the receiver did not get. Bolis sends packets from one board to another on a bench, changes one variable at a time, and counts the packets that arrive. This is a **sweep**. At its end, Bolis writes one report that names each variable that changed the loss. The report calls this "moved loss".
+**Loss** is the share of the sent packets that the receiver did not get. Bolis sends packets from one board to another on a bench, changes one variable at a time, and counts the packets that arrive. This is a **sweep**. At its end, Bolis writes one report that names each variable that changed the loss. Where the report says that a variable "moved loss", it means that the variable changed the loss.
 
 ## Requirements
 
 - **Two ESP32-S3 boards.** Each board needs a USB-UART bridge, which is the chip behind the USB connector marked "UART". [Hardware and bench setup](./hardware.md#supported-boards) shows how to check your boards.
-- **Two USB cables that carry data.** Some USB cables carry power only.
+- **Two USB data cables.**
 - **One computer with Python 3.10 or later.** Bolis is tested with boards on Linux only.
 
 Bolis replaces the firmware on both boards. Your own application does not run on them until you write it again.
@@ -34,7 +34,7 @@ Every report states this sentence: "This report states how one configuration beh
 
 ## Out of scope
 
-- **The cause of a loss.** The report names the variable that moved loss and gives no cause.
+- **The cause of a loss.** The report names the variable that changed the loss and gives no cause.
 - **Energy.** Bolis does not measure it.
 - **WiFi links and LoRa links.** Bolis tests ESP-NOW only.
 - **Links at an installed site.** Bolis tests two boards on a bench.
@@ -52,7 +52,7 @@ Until the release, you can build Bolis from source. [The README of the host pack
 
 These limits of the first release have no solution yet:
 
-- **A variable that moves loss has no reproduced result.** One pair of runs has passed, and in both runs no variable moved loss.
+- **No second run has confirmed a variable that changed the loss.** One pair of runs has passed, and in both runs no variable changed the loss.
 - **A board without a USB-UART bridge does not work.** The firmware reads its commands from the UART alone.
 - **No hardware test compared the report with a known loss.**
 - **The LED of some boards shows no state.** The firmware uses the LED pin GPIO48. The ESP32-S3-DevKitC-1 v1.1 has its LED on GPIO38, so its LED shows no state.

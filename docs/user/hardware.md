@@ -6,14 +6,10 @@ You need two ESP32-S3 boards with a USB-UART bridge, and you place them in the p
 
 ## Supported boards
 
-Both boards must meet these requirements:
-
 | Requirement | Check |
 |---|---|
 | The chip is an ESP32-S3 | The metal cover of the module shows the name of the module, such as ESP32-S3-WROOM-1 |
 | The board has a USB-UART bridge | One USB connector has the mark "UART" or "COM". The documents of the board name the bridge chip, such as CH340 or CP2102N |
-
-The **USB-UART bridge** is the chip that connects a USB connector to the UART of the ESP32-S3. The firmware of Bolis reads its commands from this UART alone. A board that has only the USB connector of the ESP32-S3 itself does not work.
 
 The first release supports no other chip.
 
@@ -28,7 +24,7 @@ Connect each board to the same computer with its own USB cable. Many ESP32-S3 bo
 
 The figure shows the layout of the ESP32-S3-DevKitC-1. With the antenna at the top, the UART connector is at the bottom left, and the USB connector is at the bottom right. On another board, look for the mark next to each connector.
 
-The cable must carry data. If a connected board does not appear in the list of `bolis flash`, try another cable.
+If `bolis flash` does not list a connected board, make sure that you use a USB data cable.
 
 ## Sender and receiver
 
