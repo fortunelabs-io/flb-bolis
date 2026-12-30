@@ -50,7 +50,7 @@ Use the distance, the orientation, and the enclosure that you want to measure. B
 
 ![Four blink patterns on one time axis from 0 to 3 seconds. Ready has one short green blink every 2 seconds. Sender has long blue blinks with equal pauses. Receiver has one long and one short yellow blink, repeated. Error has fast red blinks without a longer pause.](./figures/led.svg)
 
-The LED shows the state of a board. The pattern carries the meaning, and an addressable LED repeats it as a color. The times are design values, not measurements.
+The LED shows the state of a board. A single-color LED shows the same patterns without the color.
 
 | State | Pattern | Color |
 |---|---|---|

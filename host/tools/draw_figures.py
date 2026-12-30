@@ -409,8 +409,7 @@ def draw_led(font: TTFont) -> Figure:
         title="The LED of a board",
         description=(
             "The blink pattern of each state of a board, on one time axis from 0 to "
-            f"{AXIS_END_MS // 1000} seconds. {'. '.join(parts)}. The times are "
-            "design values and not measurements."
+            f"{AXIS_END_MS // 1000} seconds. {'. '.join(parts)}."
         ),
     )
     label_width = max(figure.measure(pattern.state, NAME) for pattern in PATTERNS)
@@ -449,15 +448,9 @@ def draw_led(font: TTFont) -> Figure:
             figure.text(x, axis_y + 24.0, number, INDEX, anchor=0.5)
     figure.text((left + right) / 2, axis_y + 46.0, "seconds", LABEL, anchor=0.5)
 
-    notes = (
-        "High line: the LED is on. Low line: the LED is off.",
-        "The color appears only on an addressable LED.",
-        "The times are design values, not measurements.",
-    )
-    for row, note in enumerate(notes):
-        y = axis_y + 46.0 + 36.0 + row * LABEL.size * 1.45
-        figure.text(MARGIN, y, note, LABEL)
-        figure.height = y + MARGIN
+    y = axis_y + 46.0 + 36.0
+    figure.text(MARGIN, y, "High: on. Low: off.", LABEL)
+    figure.height = y + MARGIN
     return figure
 
 
