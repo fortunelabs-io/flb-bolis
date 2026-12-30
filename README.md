@@ -17,7 +17,7 @@ Bench runs on two ESP32-S3 boards have completed, and [`evidence/`](evidence/REA
 
 ## Sample report
 
-[Open the report of a real run](https://fortunelabs-io.github.io/flb-bolis/bolis-3.html). In this run, no variable moved loss. A second run on a later day gave the same result, so the verification pair passed. The result holds for one bench, one pair of ESP32-S3 nodes, and one baseline, and its margin is narrow. [The page of the sample](docs/sample-report/README.md) states the limits and links to the evidence and the run record.
+[Open the report of a real run](https://fortunelabs-io.github.io/flb-bolis/bolis-3.html). In this run, no variable moved loss. A second run on a later day gave the same result, so the verification pair passed. The result holds for that bench only. [The page of the sample](docs/sample-report/README.md) states the limits and links to the evidence and the run record.
 
 ## Layout
 
