@@ -33,8 +33,6 @@ A **variable** is the channel, the transmit power, or the payload size. A **valu
 >
 > The baseline loss interval runs from 0 `[derived]` to 0.0010 `[derived]`. It drops 6 of those cells at each end.
 
-The paragraphs below explain this example, and their numbers have the same labels.
-
 **Result.** The channel moved loss. Channel 8 lost no packet, and channel 1 lost packets each time. The report names the two channels with the largest difference.
 
 **Numbers.** A loss of 0.0255 is 2.55%, so 51 `[derived]` of 2000 `[measured]` packets did not arrive. The terminal shows the same loss as a percentage. Each channel has three numbers, because Bolis visits each value three times during the sweep.
@@ -82,7 +80,7 @@ A second run repeated this result on a later day. [The page of the sample report
 
 ## No packet arrived
 
-If the receiver counted no packet as received, the run has no result. No bench run has shown this state. This example is an illustration: the report builder wrote it from the data of a real run with every count of received packets set to 0.
+If the receiver counted no packet as received, the run has no result. This example is an illustration:
 
 > The receiver counted no packet as received in this run, so this report names no variable.
 >

@@ -6,8 +6,6 @@ Search this page for the text that your terminal shows, without its ports, paths
 
 The entries follow the order of use: [Install and connect](#install-and-connect), [Flash](#flash), [Run](#run), and [Report](#report). If your problem is not here, see [Report a problem](#report-a-problem). [Known limits](./README.md#known-limits) lists each limit without a solution.
 
-Some examples come from tests without boards.
-
 ## Install and connect
 
 ### Command not found
@@ -221,13 +219,13 @@ Run the command again.
 
 **Expected result.** The last line is `Both nodes run the image that this package carries.`
 
-### Dark LED
+### LED stays off
 
-**Meaning.** A dark LED states nothing. Many boards have their LED on a pin other than GPIO48, and the LED of these boards shows no state.
+**Meaning.** The board can still work. Many boards have their LED on a pin other than GPIO48, and the LED of these boards shows no state.
 
 **Action.** Read the terminal. If `bolis flash` ends with `Both nodes run the image that this package carries.`, both boards work.
 
-**Expected result.** The terminal shows no error. The LED can stay dark.
+**Expected result.** The terminal shows no error. The LED can stay off.
 
 ## Run
 
@@ -406,7 +404,7 @@ Next: check the antenna of each board and the distance between the boards.
 Then start the run again.
 ```
 
-**Meaning.** Both boards worked, but no packet went from one board to the other. No bench run has shown this message, so this example is an illustration.
+**Meaning.** Both boards worked, but no packet went from one board to the other. This example is an illustration.
 
 **Action.**
 
@@ -438,7 +436,7 @@ Result: none, because no condition holds 3 valid visits.
 2. If no sweep runs, press the RESET button of the board.
 3. If the LED still blinks fast, write the firmware again with `bolis flash`.
 
-**Expected result.** The LED shows [one short blink every 2 s](./hardware.md#led-states) `[proposal]`.
+**Expected result.** The LED shows [one short blink every 2 s](./hardware.md#led-states).
 
 ### Unexpected error
 

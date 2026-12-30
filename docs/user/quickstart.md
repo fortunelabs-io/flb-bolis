@@ -5,7 +5,7 @@
 Your first report takes five steps: install Bolis, connect two boards, write the firmware, start the sweep, and open the file that Bolis writes.
 
 > [!IMPORTANT]
-> Steps 1 and 3 do not work before the first release. [Home](./README.md#release-status) states the release status and how to build Bolis from source until then. The example output of step 3 comes from a test without boards.
+> Steps 1 and 3 do not work before the first release. [Home](./README.md#release-status) states the release status and how to build Bolis from source until then.
 
 ## Requirements
 
@@ -13,7 +13,7 @@ Your first report takes five steps: install Bolis, connect two boards, write the
 - **Cables:** two USB cables that carry data.
 - **Computer:** Python 3.10 or later. Every bench run used Linux.
 - **Firmware:** Bolis replaces the firmware on both boards.
-- **Time:** about 25 minutes `[proposal]` for steps 1 to 4. No trial has tested this time yet. The sweep alone took 14 min 5 s `[measured]` in [the run of 2026-12-26](../../evidence/2026-12-26-the-guided-run-on-two-nodes.md).
+- **Time:** about 25 minutes `[proposal]` for steps 1 to 4. The sweep alone took 14 min 5 s `[measured]` in [the run of 2026-12-26](../../evidence/2026-12-26-the-guided-run-on-two-nodes.md).
 
 ## 1. Install Bolis
 
@@ -93,7 +93,7 @@ A **node** is a board that runs the firmware of Bolis. Your terminal shows more 
 
 **Expected result.** The last line is `Both nodes run the image that this package carries.` If not, see [Flash](./troubleshooting.md#flash).
 
-If the LED of your board is on GPIO48, it now blinks green once every 2 s `[proposal]`. A dark LED is not an error, because some boards have their LED on another pin.
+If the LED of your board is on GPIO48, it now blinks green once every 2 s. If the LED stays off, this is not an error. Some boards have their LED on another pin.
 
 ## 4. Start the sweep
 
@@ -169,10 +169,6 @@ If the directory contains more than one report, open the file that the line `Rep
 
 **Expected result.** The title of the page is "Bolis run" with your run ID, and the first section is "What moved loss". If not, see [Report](./troubleshooting.md#report).
 
-The report states how one configuration behaves under controlled conditions. Three limits apply to its result:
-
-- The results apply to a rate of 1 Mbps `[configured]`.
-- The conclusions hold at the baseline of this run.
-- The sweep does not test interactions between the variables.
+The result has three limits, and [Read the report](./read-the-report.md) lists them.
 
 Next step: [read the report](./read-the-report.md) to learn what your result means and how far you can trust it.

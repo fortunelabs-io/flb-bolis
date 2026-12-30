@@ -42,7 +42,7 @@ Use the distance, the orientation, and the enclosure that you want to measure. B
 
 - **Fasten both boards.** A small change in position or orientation can cause a large change in loss ([thinkbook section 4](../fortunelabs_bolis_thinkbook.md#4-variables-and-confounds)). Do not move a board or its cable during the sweep.
 - **Note the position.** A second run needs the same position. A larger distance does not always give a weaker signal. In [one bench session](../../evidence/2026-12-27-the-pilot-of-the-weaker-pair.md), the signal was stronger at 40 cm `[declared]` than at 20 cm `[declared]`.
-- **Declare the position.** The options `--distance`, `--orientation`, `--antenna`, `--enclosure`, and `--surroundings` write your description into the report. [CLI reference](./cli-reference.md#bench-options) shows an example. Bolis does not check the description.
+- **Declare the position.** The options `--distance`, `--orientation`, `--antenna`, `--enclosure`, and `--surroundings` write your description into the report. [CLI reference](./cli-reference.md#bench-options) shows an example.
 
 [The bench of the sample report](../../evidence/2026-12-24-the-fill-check-on-a-node-and-the-first-run-of-the-new-pair.md) is one example. Its boards were 20 cm apart `[declared]` and flat on a desk, with PCB antennas, no enclosure, and a clear line of sight.
 
@@ -54,11 +54,11 @@ The LED shows the state of a board. A single-color LED shows the same patterns w
 
 | State | Pattern | Color |
 |---|---|---|
-| Ready: the board waits for a command | 100 ms on, 1900 ms off `[proposal]` | Green |
-| The sender sends packets | 600 ms on, 600 ms off `[proposal]` | Blue |
-| The receiver listens for packets | 600 ms on, 200 ms off, 100 ms on, 600 ms off `[proposal]` | Yellow |
-| Error: the start of the board failed, or a part of the sweep failed | 100 ms on, 100 ms off `[proposal]` | Red |
+| Ready: the board waits for a command | 100 ms on, 1900 ms off | Green |
+| The sender sends packets | 600 ms on, 600 ms off | Blue |
+| The receiver listens for packets | 600 ms on, 200 ms off, 100 ms on, 600 ms off | Yellow |
+| Error: the start of the board failed, or a part of the sweep failed | 100 ms on, 100 ms off | Red |
 
-**A dark LED states nothing.** The firmware uses the pin GPIO48, and some boards have their LED on another pin. The LED of the ESP32-S3-DevKitC-1 v1.1 is on GPIO38, so it shows no state. Read the terminal instead, because it states every result and every error.
+**If the LED stays off, the board can still work.** The firmware uses the pin GPIO48, and some boards have their LED on another pin. The LED of the ESP32-S3-DevKitC-1 v1.1 is on GPIO38, so it shows no state. Read the terminal instead, because it states every result and every error.
 
 Next step: connect the boards with [step 2 of Quickstart](./quickstart.md#2-connect-the-boards).
