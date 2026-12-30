@@ -1,0 +1,60 @@
+[Home](./README.md) | [Quickstart](./quickstart.md) | [Hardware and bench setup](./hardware.md) | [CLI reference](./cli-reference.md) | [Read the report](./read-the-report.md) | [Troubleshooting](./troubleshooting.md)
+
+# Hardware and bench setup
+
+You need two ESP32-S3 boards with a USB-UART bridge, and you place them in the position that you want to measure.
+
+## Supported boards
+
+| Requirement | Check |
+|---|---|
+| The chip is an ESP32-S3 | The metal cover of the module shows the name of the module, such as ESP32-S3-WROOM-1 |
+| The board has a USB-UART bridge | One USB connector has the mark "UART" or "COM". The documents of the board name the bridge chip, such as CH340 or CP2102N |
+
+The first release supports no other chip.
+
+## UART connector
+
+![Two ESP32-S3 boards, the sender and the receiver, stand side by side. An arrow goes from the antenna of the sender to the antenna of the receiver, and its label is ESP-NOW. One USB cable goes from the UART connector of each board to one computer. The USB connector of each board is gray and has no cable.](./figures/bench.svg)
+
+Connect each board to the same computer with its own USB cable. Many ESP32-S3 boards have two USB connectors:
+
+- **Use the UART connector.** It goes to the USB-UART bridge.
+- **Do not use the USB connector.** It goes to the ESP32-S3 itself, and the board does not answer Bolis on it.
+
+The figure shows the layout of the ESP32-S3-DevKitC-1. With the antenna at the top, the UART connector is at the bottom left, and the USB connector is at the bottom right. On another board, look for the mark next to each connector.
+
+If `bolis flash` does not list a connected board, make sure that you use a USB data cable.
+
+## Sender and receiver
+
+The first port of a command is the sender, and the second port is the receiver. Both boards run the same firmware, so either board can be the sender. Keep the same order in every command.
+
+To learn which port belongs to which board, disconnect one board. Then run `bolis flash` without ports. The list then shows the port of the board that is still connected.
+
+## Board placement
+
+Use the distance, the orientation, and the enclosure that you want to measure. Bolis recommends no distance, because the result holds only for the position that you tested.
+
+- **Fasten both boards.** A small change in position or orientation can cause a large change in loss ([thinkbook section 4](../fortunelabs_bolis_thinkbook.md#4-variables-and-confounds)). Do not move a board or its cable during the sweep.
+- **Note the position.** A second run needs the same position.
+- **Declare the position.** The options `--distance`, `--orientation`, `--antenna`, `--enclosure`, and `--surroundings` write your description into the report. [CLI reference](./cli-reference.md#bench-options) shows an example.
+
+[The bench of the sample report](../../evidence/2026-12-24-the-fill-check-on-a-node-and-the-first-run-of-the-new-pair.md) is one example. Its boards were 20 cm apart `[declared]` and flat on a desk, with PCB antennas, no enclosure, and a clear line of sight.
+
+## LED states
+
+![Four blink patterns on one time axis from 0 to 3 seconds. Ready has one short green blink every 2 seconds. Sender has long blue blinks with equal pauses. Receiver has one long and one short yellow blink, repeated. Error has fast red blinks without a longer pause.](./figures/led.svg)
+
+The LED shows the state of a board. A single-color LED shows the same patterns without the color.
+
+| State | Pattern | Color |
+|---|---|---|
+| Ready: the board waits for a command | 100 ms on, 1900 ms off | Green |
+| The sender sends packets | 600 ms on, 600 ms off | Blue |
+| The receiver listens for packets | 600 ms on, 200 ms off, 100 ms on, 600 ms off | Yellow |
+| Error: the start of the board failed, or a part of the sweep failed | 100 ms on, 100 ms off | Red |
+
+**If the LED stays off, the board can still work.** The firmware uses the pin GPIO48, and some boards, such as the ESP32-S3-DevKitC-1 v1.1, have their LED on another pin.
+
+Next step: connect the boards with [step 2 of Quickstart](./quickstart.md#2-connect-the-boards).
