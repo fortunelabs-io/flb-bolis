@@ -1,6 +1,6 @@
 # Bolis
 
-Bolis is a bench tool for ESP-NOW. It sweeps the link between two ESP32-S3 boards and writes one report that shows which variable moves frame loss: the channel, the transmit power, or the payload size.
+Bolis is a bench tool for ESP-NOW. It sweeps the link between two ESP32-S3 boards and writes one report that shows which variable changes the frame loss: the channel, the transmit power, or the payload size.
 
 This package holds the `bolis` command. It supports Python 3.10 and later, and it sends nothing off your computer.
 
