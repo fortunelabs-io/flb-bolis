@@ -577,10 +577,10 @@ def moved_loss(
     baseline: Mapping[str, Any],
     pass_name: str,
 ) -> list[dict[str, Any]]:
-    """Names the variables that moved loss on one pass.
+    """Names the variables that changed the loss on one pass.
 
     The rule compares two conditions of one variable, and each one needs
-    VISITS_PER_CONDITION valid visits. A variable moved loss when every Wilson
+    VISITS_PER_CONDITION valid visits. A variable changed the loss when every Wilson
     interval of the lower condition lies below every one of the higher
     condition, and the lowest ratio of the higher condition minus the highest
     ratio of the lower condition exceeds the drift band of that pass. Both
@@ -594,7 +594,7 @@ def moved_loss(
         pass_name: The pass, broadcast or unicast.
 
     Returns:
-        One entry per variable that moved loss. Each entry names the variable,
+        One entry per variable that changed the loss. Each entry names the variable,
         the visits of the lower and of the higher condition, and the
         difference that the second test read. When several pairs of conditions
         meet both tests, the entry holds the pair with the largest difference.
@@ -905,7 +905,7 @@ class PassResult:
         interval: The baseline loss interval, or None for a pass with no valid
             baseline cell.
         finding: What the rule for moved loss states about the pass.
-        moved: The variables that moved loss, as `moved_loss` returns them. The
+        moved: The variables that changed the loss, as `moved_loss` returns them. The
             list is empty for every finding other than MOVED.
     """
 
@@ -1031,7 +1031,7 @@ def _finding(result: PassResult, quantity: str, record_name: str) -> str:
         record_name: The file name of the run record.
 
     Returns:
-        One paragraph, and the list of the variables that moved loss if the
+        One paragraph, and the list of the variables that changed the loss if the
         pass has one.
     """
     if result.finding is Finding.MOVED:
@@ -1041,9 +1041,9 @@ def _finding(result: PassResult, quantity: str, record_name: str) -> str:
             f"{_visits(entry['high'], quantity, record_name)}.</li>"
             for entry in result.moved
         )
-        return f"<p>These variables moved loss on this pass.</p><ul>{items}</ul>"
+        return f"<p>These variables changed the loss on this pass.</p><ul>{items}</ul>"
     sentences = {
-        Finding.NOT_MOVED: "No variable moved loss on this pass.",
+        Finding.NOT_MOVED: "No variable changed the loss on this pass.",
         Finding.TOO_FEW_VISITS: (
             f"No condition holds {VISITS_PER_CONDITION} valid visits, so the rule "
             "cannot name a variable on this pass."
@@ -1067,7 +1067,7 @@ def _paragraph(
     record_name: str,
     plan: str,
 ) -> str:
-    """Builds the paragraph that names the variables that moved loss.
+    """Builds the paragraph that names the variables that changed the loss.
 
     The finding comes first. The drift band, the baseline loss interval, and
     the excluded conditions follow it.
@@ -1359,7 +1359,7 @@ def render(document: Mapping[str, Any], record_name: str) -> str:
         f"{_text(run['bolis_version'])}. Seed "
         f"{labelled(run['seed'], '/run/seed/value', record_name)}.</p>",
         # The result comes first, so a reader meets it on the first screen.
-        "<h2>What moved loss</h2>",
+        "<h2>What changed the loss</h2>",
         *(
             _paragraph(
                 cells, setup["baseline"], pass_name, record_name, str(run["plan"])

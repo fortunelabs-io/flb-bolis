@@ -815,15 +815,15 @@ def _other_packet_lines(cells: Sequence[Mapping[str, Any]]) -> list[str]:
 
 
 def _finding_text(result: PassResult) -> str:
-    """States in one sentence which variables moved loss on one pass."""
+    """States in one sentence which variables changed the loss on one pass."""
     if result.finding is Finding.NO_PACKETS:
         return "none, because the receiver counted no packet as received."
     if result.finding is Finding.TOO_FEW_VISITS:
         return f"none, because no condition holds {VISITS_PER_CONDITION} valid visits."
     if result.finding is Finding.NOT_MOVED:
-        return "no variable moved loss."
+        return "no variable changed the loss."
     names = [_VARIABLE_NAMES[entry["variable"]] for entry in result.moved]
-    return f"{_join(names)} moved loss."
+    return f"{_join(names)} changed the loss."
 
 
 def _join(names: Sequence[str]) -> str:

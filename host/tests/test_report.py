@@ -457,7 +457,7 @@ def test_the_report_names_each_condition_with_too_few_valid_visits() -> None:
         ]
     )
     page = render(document, RECORD_NAME)
-    paragraph = page[page.index("<h2>What moved loss</h2>") :]
+    paragraph = page[page.index("<h2>What changed the loss</h2>") :]
 
     assert "fewer than 3 valid visits" in paragraph
     assert f"<li>Channel: {SWEPT_CHANNEL_HIGH} (2).</li>" in paragraph
@@ -477,7 +477,7 @@ def test_the_report_of_a_grid_run_names_no_variable() -> None:
     page = render(document, RECORD_NAME)
 
     assert "this report names no variable" in page
-    assert "These variables moved loss" not in page
+    assert "These variables changed the loss" not in page
     assert "fewer than 3 valid visits" not in page
 
 
@@ -500,7 +500,11 @@ def test_the_finding_without_packets_precedes_every_other_one(
     page = render(document, RECORD_NAME)
 
     assert "The receiver counted no packet as received in this run" in page
-    for other in ("moved loss on this pass", "The grid plan", "No condition holds"):
+    for other in (
+        "changed the loss on this pass",
+        "The grid plan",
+        "No condition holds",
+    ):
         assert other not in page
 
 
@@ -649,11 +653,11 @@ def test_every_loss_ratio_of_the_paragraph_carries_a_label() -> None:
         *visits(FIRST_HIGH_CELL, HIGH_LOSSES, channel=SWEPT_CHANNEL_HIGH),
     ]
     page = render(document_with(cells), RECORD_NAME)
-    start = page.index("<h2>What moved loss</h2>")
+    start = page.index("<h2>What changed the loss</h2>")
     end = page.index("<h2>", start + 1)
     paragraph = page[start:end]
 
-    assert "These variables moved loss" in paragraph
+    assert "These variables changed the loss" in paragraph
     for match in re.finditer(r"\d+\.\d{4}", paragraph):
         rest = paragraph[match.end() :]
         carries = rest.startswith('<span class="lbl">') or rest.startswith(
@@ -700,7 +704,7 @@ def test_the_report_names_the_variables_that_moved_loss() -> None:
     document = document_with(two_channels(LOW_LOSSES, HIGH_LOSSES))
 
     page = render(document, RECORD_NAME)
-    start = page.index("<h2>What moved loss</h2>")
+    start = page.index("<h2>What changed the loss</h2>")
     paragraph = page[start : page.index("<h2>", start + 1)]
 
     assert "Channel" in paragraph
@@ -723,7 +727,7 @@ def test_the_report_states_the_whole_loss_of_a_condition_without_packets() -> No
     validate_record(document)
 
     page = render(document, RECORD_NAME)
-    start = page.index("<h2>What moved loss</h2>")
+    start = page.index("<h2>What changed the loss</h2>")
     paragraph = page[start : page.index("<h2>", start + 1)]
 
     # The report prints a loss as a ratio, so a loss of 100% reads as 1. Each of
@@ -737,12 +741,12 @@ def test_the_report_states_when_no_variable_moved_loss() -> None:
     """A run where nothing moved says so, rather than saying nothing."""
     page = render(document_with(two_channels(LOW_LOSSES, LOW_LOSSES)), RECORD_NAME)
 
-    assert "No variable moved loss" in page
+    assert "No variable changed the loss" in page
 
 
 def result_of(page: str) -> str:
-    """Returns the section of the page that states what moved loss."""
-    start = page.index("<h2>What moved loss</h2>")
+    """Returns the section of the page that states what changed the loss."""
+    start = page.index("<h2>What changed the loss</h2>")
     return page[start : page.index("<h2>", start + 1)]
 
 
@@ -781,7 +785,7 @@ def test_the_result_is_the_first_section_of_the_report(
     page = render(document, RECORD_NAME)
 
     assert re.findall(r"<h2>(.*?)</h2>", page)[: 3 + len(headings)] == [
-        "What moved loss",
+        "What changed the loss",
         "Test condition",
         "Declared geometry",
         *headings,
@@ -803,7 +807,7 @@ def test_the_result_is_the_first_section_of_the_report(
     [
         pytest.param(
             document_with(two_channels(LOW_LOSSES, HIGH_LOSSES[:2])),
-            "No variable moved loss on this pass.",
+            "No variable changed the loss on this pass.",
             id="not moved",
         ),
         pytest.param(
@@ -813,7 +817,7 @@ def test_the_result_is_the_first_section_of_the_report(
                     cell(60, power=80, valid=False),
                 ]
             ),
-            "These variables moved loss on this pass.",
+            "These variables changed the loss on this pass.",
             id="moved",
         ),
         pytest.param(
@@ -863,7 +867,7 @@ def test_each_pass_of_a_unicast_run_starts_with_its_own_finding() -> None:
     cells += [cell(entry["cell_id"], unicast=True) for entry in cells]
     result = result_of(render(document_with(cells, mode="unicast"), RECORD_NAME))
 
-    assert "<h3>The broadcast pass</h3><p>These variables moved loss" in result
+    assert "<h3>The broadcast pass</h3><p>These variables changed the loss" in result
     assert "<h3>The unicast pass</h3><p>No condition holds" in result
 
 
@@ -873,7 +877,7 @@ def test_the_report_states_when_the_rule_can_judge_no_condition() -> None:
     page = render(document, RECORD_NAME)
 
     assert "No condition holds 3 valid visits" in page
-    assert "No variable moved loss" not in page
+    assert "No variable changed the loss" not in page
 
 
 def test_a_record_without_a_section_builds_no_report() -> None:

@@ -138,7 +138,7 @@ At the end, Bolis states the result and the two files that it wrote:
 ```text
 Success: the sweep finished in 13 min 23 s. 108 of 108 cells are valid.
 
-Result: channel and payload size moved loss.
+Result: channel and payload size changed the loss.
   Loss at channel 3       0.8% to 0.95% [derived]
   Loss at channel 8       0% to 0% [derived]
   Loss at 2940 bytes      7.25% to 11.2% [derived]
@@ -155,7 +155,7 @@ name each other with --run-id and --pair, on two days (UTC).
 
 **Expected result.** The first line starts with `Success`, and the end names a report. If not, see [Run](./troubleshooting.md#run).
 
-Your numbers will differ. `Result: no variable moved loss.` means that no variable changed the loss, which is a valid result too. [Read the report](./read-the-report.md) explains each number.
+Your numbers will differ. `Result: no variable changed the loss.` is a valid result too. [Read the report](./read-the-report.md) explains each number.
 
 ## 5. Open the report
 
@@ -167,6 +167,6 @@ xdg-open bolis-*.html
 
 If the directory contains more than one report, open the file that the line `Report` names. On Windows and macOS, open that file from the file manager.
 
-**Expected result.** The title of the page is "Bolis run" with your run ID, and the first section is "What moved loss". If not, see [Report](./troubleshooting.md#report).
+**Expected result.** The title of the page is "Bolis run" with your run ID, and the first section is "What changed the loss". If not, see [Report](./troubleshooting.md#report).
 
 Next step: [read the report](./read-the-report.md) to learn what your result means and how far you can trust it.

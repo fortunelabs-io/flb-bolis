@@ -2,7 +2,7 @@
 
 # Read the report
 
-The result is the first sentence below the heading "What moved loss": it names each variable that changed the loss, or it states that no variable did. In a report, "moved loss" means "changed the loss".
+The result is the first sentence below the heading "What changed the loss": it names each variable that changed the loss, or it states that no variable did.
 
 One run does not show that the result repeats. [A second run](#verify-a-result) can test that.
 
@@ -16,8 +16,8 @@ Three limits apply to every report:
 
 | Report text | Meaning |
 |---|---|
-| "These variables moved loss on this pass." | [A variable changed the loss](#a-variable-changed-the-loss) |
-| "No variable moved loss on this pass." | [No variable changed the loss](#no-variable-changed-the-loss), which is a valid result |
+| "These variables changed the loss on this pass." | [A variable changed the loss](#a-variable-changed-the-loss) |
+| "No variable changed the loss on this pass." | [No variable changed the loss](#no-variable-changed-the-loss), which is a valid result |
 | "The receiver counted no packet as received in this run" | [No packet arrived](#no-packet-arrived), so the run has no result |
 | "This run stopped before the end of its plan." | [The run stopped](#the-run-stopped), so the result is not complete |
 
@@ -25,7 +25,7 @@ Three limits apply to every report:
 
 A **variable** is the channel, the transmit power, or the payload size. A **value** is one state of a variable, such as channel 8. This example is a part of the report of [run 4119056689](../../evidence/2026-12-28-the-run-options-and-a-lost-cable.md), which had a baseline of channel 6, 15 dBm, and 250 bytes `[configured]`:
 
-> These variables moved loss on this pass.
+> These variables changed the loss on this pass.
 >
 > - Channel: 8 states 0 `[derived]`, 0 `[derived]`, and 0 `[derived]`. 1 states 0.0255 `[derived]`, 0.0170 `[derived]`, and 0.0065 `[derived]`.
 >
@@ -66,7 +66,7 @@ At this baseline, channel 8 lost fewer packets than channel 1. The report does n
 
 This is a valid result. It states that no variable changed the loss by more than the drift band. This example is a part of [the sample report](https://fortunelabs-io.github.io/flb-bolis/bolis-3.html):
 
-> No variable moved loss on this pass.
+> No variable changed the loss on this pass.
 >
 > The drift band is 0.0005 `[derived]` of first-attempt loss, from 24 baseline cells.
 >
@@ -96,7 +96,7 @@ A run that stopped early keeps the cells that finished. This example is a part o
 
 > This run stopped before the end of its plan. Reason: cell 67 stopped the run: the host lost the serial port of a board.
 
-Below it, the section "What moved loss" states:
+Below it, the section "What changed the loss" states:
 
 > No condition holds 3 valid visits, so the rule cannot name a variable on this pass.
 

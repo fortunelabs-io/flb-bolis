@@ -6,7 +6,7 @@ two run records and computes the three conditions of the pass test (decision
 2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md). A pair that holds a
 run without received packets does not pass, whatever the three conditions state
 (decision 2026-12-29-a-run-without-received-packets.md). The module takes the
-baseline loss interval, the visits, and the variables that moved loss from
+baseline loss interval, the visits, and the variables that changed the loss from
 bolis.report, so a verdict and a report cannot state two values for one
 record.
 
@@ -89,7 +89,7 @@ class PairRun:
             baseline condition.
         short_conditions: Each swept condition of the plan that holds fewer
             than VISITS_PER_CONDITION valid visits.
-        moved: The variables that moved loss, in the order of VARIABLES.
+        moved: The variables that changed the loss, in the order of VARIABLES.
         is_without_packets: Whether the receiver counted no packet as received
             in any valid pass of the run.
     """
@@ -342,7 +342,7 @@ def _format_interval(run: PairRun) -> str:
 
 
 def _format_moved(run: PairRun) -> str:
-    """Formats the variables that moved loss in one run."""
+    """Formats the variables that changed the loss in one run."""
     names = ", ".join(VARIABLE_TITLES[variable] for variable in run.moved)
     return f"  Run {run.run_id}: {names or 'none'}."
 
@@ -394,7 +394,7 @@ def format_verdict(verdict: PairVerdict) -> str:
             f"{met[verdict.intervals_overlap]}.",
             *(_format_interval(run) for run in runs),
             "",
-            f"Condition 3, the lists of variables that moved loss are identical: "
+            f"Condition 3, the lists of variables that changed the loss are identical: "
             f"{lists}.",
             *(_format_moved(run) for run in runs),
             "",

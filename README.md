@@ -1,6 +1,6 @@
 # Bolis
 
-Bolis is a bench tool for ESP-NOW. It consists of firmware for two ESP32-S3 boards and a host CLI. The firmware sweeps the ESP-NOW link between the two boards. The host CLI writes one report that shows which variable moves frame loss near your configuration: the channel, the transmit power, or the payload size.
+Bolis is a bench tool for ESP-NOW. It consists of firmware for two ESP32-S3 boards and a host CLI. The firmware sweeps the ESP-NOW link between the two boards. The host CLI writes one report that shows which variable changes the frame loss near your configuration: the channel, the transmit power, or the payload size.
 
 ## User guide
 
@@ -17,7 +17,7 @@ Bench runs on two ESP32-S3 boards have completed, and [`evidence/`](evidence/REA
 
 ## Sample report
 
-[Open the report of a real run](https://fortunelabs-io.github.io/flb-bolis/bolis-3.html). In this run, no variable moved loss. A second run on a later day gave the same result, so the verification pair passed. The result holds for that bench only. [The page of the sample](docs/sample-report/README.md) states the limits and links to the evidence and the run record.
+[Open the report of a real run](https://fortunelabs-io.github.io/flb-bolis/bolis-3.html). In this run, no variable changed the loss. A second run on a later day gave the same result, so the verification pair passed. The result holds for that bench only. [The page of the sample](docs/sample-report/README.md) states the limits and links to the evidence and the run record.
 
 ## Layout
 

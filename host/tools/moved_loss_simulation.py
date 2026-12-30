@@ -108,7 +108,7 @@ class Result:
     """What the rule states about one simulated run.
 
     Attributes:
-        named: The variables that moved loss, in the order of SWEPT_VARIABLES.
+        named: The variables that changed the loss, in the order of SWEPT_VARIABLES.
         baseline_low: The lower edge of the baseline loss interval.
         baseline_high: The upper edge of the baseline loss interval.
     """

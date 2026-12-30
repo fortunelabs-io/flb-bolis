@@ -575,7 +575,7 @@ def test_a_run_writes_one_record_and_returns_zero(
     assert status == 0
     captured = capsys.readouterr()
     assert "108 of 108 cells are valid." in captured.out
-    assert "Result: no variable moved loss." in captured.out
+    assert "Result: no variable changed the loss." in captured.out
     for suffix in ("html", "json"):
         path = next(iter(tmp_path.glob(f"*.{suffix}")))
         assert f"  {path}\n" in captured.out
@@ -870,7 +870,7 @@ def test_a_run_without_packets_states_a_failure(
     assert first.endswith("108 of 108 cells are valid.")
     finding = "Result: none, because the receiver counted no packet as received."
     assert printed.count(finding) == (1 if mode == "broadcast" else 2)
-    assert "moved loss" not in printed
+    assert "changed the loss" not in printed
     assert "Success" not in printed
     assert "Next: check the antenna of each board and the distance" in printed
     assert "--pair" not in printed
@@ -880,7 +880,7 @@ def test_a_run_without_packets_states_a_failure(
     (report,) = tmp_path.glob("*.html")
     page = report.read_text(encoding="utf-8")
     assert "The receiver counted no packet as received in this run" in page
-    assert "No variable moved loss" not in page
+    assert "No variable changed the loss" not in page
 
 
 @pytest.mark.parametrize("mode", ["broadcast", "unicast"])
@@ -898,7 +898,7 @@ def test_one_cell_with_packets_keeps_the_present_rules(
 
     printed = capsys.readouterr().out
     assert printed.startswith("Success: the sweep finished in ")
-    assert "Result: no variable moved loss." in printed
+    assert "Result: no variable changed the loss." in printed
     assert "no packet as received" not in printed
 
 
@@ -1083,7 +1083,7 @@ def test_a_quiet_run_prints_the_result_alone(
 
     captured = capsys.readouterr()
     assert captured.err == ""
-    assert "Result: no variable moved loss." in captured.out
+    assert "Result: no variable changed the loss." in captured.out
 
 
 def test_a_quiet_run_still_prints_an_error(
