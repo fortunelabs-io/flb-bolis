@@ -1303,8 +1303,6 @@ def _wait_shares(
 def wait_share_section(rows: str) -> str:
     """Builds the wait share section around the rows of its table.
 
-    The mockup shows the same section, so both pages state one text.
-
     Args:
         rows: The table rows, as HTML with every value escaped.
 

@@ -1,0 +1,51 @@
+# Publishes the sample report on GitHub Pages.
+#
+# GitHub shows a committed HTML file as source text, so a reader of the README opens the
+# report on Pages instead. The upload holds docs/sample-report and no other directory
+# (docs/adr/2026-12-30-the-sample-report-of-the-repository.md). The host cases of
+# checks.yml compare the report and its run record with their sources before a merge.
+#
+# The Pages source of the repository is "GitHub Actions". Without that setting, the
+# deployment step fails.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/sample-report/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A deployment that started runs to its end, so the site never holds half of a sample.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the sample report
+    # A manual run can name any branch, and the site shows main alone.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The two write permissions belong to this job and to no other job of the repository.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}bolis-3.html
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Upload the sample report
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: docs/sample-report
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

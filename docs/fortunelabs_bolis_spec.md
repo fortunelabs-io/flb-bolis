@@ -119,7 +119,7 @@ A user who needs a specific ESP-IDF version or sdkconfig builds the example proj
 - The coverage and the limits of the run, including the three limits in section 4.
 - An origin label and a link to the run record beside every number, and a legend of the four labels.
 
-**Reproducibility.** A result counts as reproduced when a verification pair passes (decision 6). Both runs of the pair use the same bench and the same declared geometry. Between the runs, both nodes are removed and placed again according to the declared geometry. The second run starts on a later calendar day. The pair passes when the baseline loss intervals of the two runs overlap and the lists of variables that moved loss are identical. Until a pair passes, the repository shows a mockup with placeholders. The mockup states that it is a mockup. A failed pair is published as a log entry (section 8.4).
+**Reproducibility.** A result counts as reproduced when a verification pair passes (decision 6). Both runs of the pair use the same bench and the same declared geometry. Between the runs, both nodes are removed and placed again according to the declared geometry. The second run starts on a later calendar day. The pair passes when the baseline loss intervals of the two runs overlap and the lists of variables that moved loss are identical. The repository shows one sample report with its run record, and that run belongs to a pair that passed ([`2026-12-30-the-sample-report-of-the-repository.md`](./adr/2026-12-30-the-sample-report-of-the-repository.md)). A failed pair is published as a log entry (section 8.4).
 
 ---
 
@@ -230,7 +230,7 @@ The support limit is 2 hours per week `[proposal]` for issues and questions. Ite
 
 1. A third party installs the host package, flashes two boards, and runs a sweep from the documentation alone, without asking a question.
 2. One command writes the report without manual edits.
-3. The repository holds a license, a README, a labeled mockup report, and a release with one firmware image and its hash per supported chip.
+3. The repository holds a license, a README, one real report with its run record, and a release with one firmware image and its hash per supported chip.
 4. The host package is on PyPI under the cleared name.
 5. The distribution log exists, and the changelog records the seven values that sections 5, 8.4, 9, and 11 state.
 
