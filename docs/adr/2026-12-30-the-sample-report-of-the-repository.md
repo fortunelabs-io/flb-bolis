@@ -1,7 +1,7 @@
 # The sample report of the repository
 
 Date: 2026-12-30
-Status: Proposed
+Status: Accepted
 
 ## Context
 
