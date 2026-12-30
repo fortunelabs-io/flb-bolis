@@ -1,0 +1,70 @@
+name: Report a result or a problem
+description: Share the result of a run, or report a step that did not work.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public, and so is every file that you attach to it.
+
+        **What a run record contains.** The file `bolis-<run id>.json` holds the run ID, the date and the time, the Bolis version, the firmware version, the chip of each board, the test condition, and the counters and the loss of each cell. If you described your bench with an option such as `--distance` or `--surroundings`, the file holds that text too. It holds no MAC address, and it holds no device identifier that you did not add.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: State the result of your run. For a problem, state the step that did not work and what you expected.
+    validations:
+      required: true
+
+  - type: input
+    id: bolis-version
+    attributes:
+      label: Bolis version
+      description: The command `bolis --version` prints it.
+    validations:
+      required: true
+
+  - type: input
+    id: board
+    attributes:
+      label: Board
+      description: State the name and the version of the board. If your two boards differ, state both.
+      placeholder: ESP32-S3-DevKitC-1 v1.0
+    validations:
+      required: true
+
+  - type: input
+    id: operating-system
+    attributes:
+      label: Operating system
+      description: State the name and the version.
+      placeholder: Ubuntu 24.04
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Command and output
+      description: Copy the command and all the text that the terminal printed after it. The text can hold your user name in the path of a file. Remove each part that you do not want to publish.
+      render: text
+
+  - type: upload
+    id: run-record
+    attributes:
+      label: Run record
+      description: Attach the file `bolis-<run id>.json`. At the end of a run, the terminal states its path after the word "Record". A run that stopped early also writes this file if at least one cell finished. Before you attach the file, read the text in its section `declared`, because you typed it.
+    validations:
+      accept: ".json"
+
+  - type: dropdown
+    id: permission
+    attributes:
+      label: Permission for the run record
+      description: Fortune Labs collects shared run records in a corpus. A record enters the corpus only with your permission, and names are removed from it first. Your answer appears in this issue.
+      options:
+        - "I attach no run record."
+        - "No. Use my run record for this issue alone."
+        - "Yes. My run record can enter the corpus, with names removed."
+    validations:
+      required: true
