@@ -31,6 +31,7 @@ import esptool.cmds  # type: ignore[import-untyped]
 
 from bolis import BolisError, advise
 from bolis.protocol import Hello, decode_reply, parse_hello, require_same_firmware
+from bolis.transport import is_port_denied, port_action
 
 # The esptool loader of one node. esptool ships no type information, so this
 # alias names the one boundary that the Python coding standard allows to carry
@@ -438,13 +439,14 @@ def confirm_node(reply_line: str, entry: ImageEntry) -> Hello:
 
 
 @contextlib.contextmanager
-def _board_step(message: str, outcome: str, action: str) -> Iterator[None]:
+def _board_step(message: str, outcome: str, action: str | None) -> Iterator[None]:
     """Raises a failure of esptool as an error that states what to do next.
 
     Args:
         message: What failed.
         outcome: What the board holds after the failure.
-        action: What the user can do.
+        action: What the user can do. None for the step that opens the port,
+            where the advice depends on whether the system denies the port.
 
     Yields:
         Nothing.
@@ -454,6 +456,8 @@ def _board_step(message: str, outcome: str, action: str) -> Iterator[None]:
     # The errors of esptool derive from RuntimeError, and the errors of pyserial
     # derive from OSError.
     except (RuntimeError, OSError) as error:
+        if action is None:
+            action = port_action(is_denied=is_port_denied(error))
         raise BolisFlashError(
             message,
             outcome=outcome,
@@ -514,8 +518,7 @@ def flash_node(  # noqa: PLR0913
     with _board_step(
         f"Bolis did not detect the chip of the board on {port}.",
         nothing_written,
-        "Check the name of the port and the USB cable of the board. Close every "
-        "other program that uses the port.",
+        action=None,
     ):
         esp = driver.detect_chip(port, baud)
     with advise("Use a board with one of these chips.", nothing_written):

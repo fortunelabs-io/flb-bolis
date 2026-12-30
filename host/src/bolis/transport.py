@@ -138,6 +138,51 @@ class BolisPassSilentError(BolisError):
         self.frames_sent = frames_sent
 
 
+def is_port_denied(error: BaseException) -> bool:
+    """Checks whether the system refuses a port to this user.
+
+    pyserial states the error number of the system. esptool raises an error of
+    its own that states no number, and Python keeps the error of pyserial in
+    the chain of that error. The check reads the number and no text, because
+    the text belongs to the two libraries and can change with a release.
+
+    Args:
+        error: What the library that opened the port raised.
+
+    Returns:
+        True when an error of the chain states that the access is denied.
+    """
+    link: BaseException | None = error
+    while link is not None:
+        if isinstance(link, OSError) and link.errno == errno.EACCES:
+            return True
+        link = link.__cause__ or link.__context__
+    return False
+
+
+def port_action(*, is_denied: bool) -> str:
+    """States what the user can do about a port that did not open.
+
+    bolis run and bolis flash open a port through two different libraries, and
+    both commands take their advice from here.
+
+    Args:
+        is_denied: Whether the system refuses the port to this user.
+
+    Returns:
+        The advice, in whole sentences.
+    """
+    if is_denied:
+        return (
+            "Add your user to the group that owns the port, which is often "
+            "dialout, and log in again."
+        )
+    return (
+        "Check the name of the port and the USB cable of the board. Close every "
+        "other program that uses the port."
+    )
+
+
 class BolisPortError(BolisError):
     """Raised when the host cannot open the serial port of a node.
 
@@ -155,13 +200,7 @@ class BolisPortError(BolisError):
         """
         super().__init__(
             f"the host did not open the port {port}.",
-            action=(
-                "Add your user to the group that owns the port, which is often "
-                "dialout, and log in again."
-                if is_denied
-                else "Check the name of the port and the USB cable of the board. "
-                "Close every other program that uses the port."
-            ),
+            action=port_action(is_denied=is_denied),
             detail=f"The system reported: {reason}",
         )
         self.port = port
@@ -415,7 +454,7 @@ def open_serial_port(port: str, baud: int = BAUD) -> SerialPort:
         )
     except serial.SerialException as error:
         raise BolisPortError(
-            port, str(error), is_denied=error.errno == errno.EACCES
+            port, str(error), is_denied=is_port_denied(error)
         ) from error
     return SerialPort(raw, name=port)
 
