@@ -115,8 +115,9 @@ jobs:
 
           common='^(\.github/workflows/|mise\.toml$)'
           native="$(match "${common}|^components/|^\.clang-tidy$|^docs/Doxyfile$")"
-          # The host cases read the sample report, which the Pages workflow publishes.
-          host="$(match "${common}|^host/|^schema/|^docs/sample-report/|^\.gitattributes$|^LICENSE$")"
+          # The host cases read the sample report, which the Pages workflow publishes, and
+          # the user pages, which they compare with the parser and the messages.
+          host="$(match "${common}|^host/|^schema/|^docs/(sample-report|user)/|^\.gitattributes$|^LICENSE$")"
           shell_scripts="$(match "${common}|^tools/|\.sh$")"
 
           printf 'native=%s host=%s shell=%s\n' "${native}" "${host}" "${shell_scripts}"
@@ -125,6 +126,24 @@ jobs:
             echo "host=${host}"
             echo "shell=${shell_scripts}"
           } >> "${GITHUB_OUTPUT}"
+
+  # The links between the files of the repository. This job reads no output of the job
+  # above, because a renamed file of any type can break a link of a page that did not
+  # change. It needs no install, so it costs a few seconds.
+  links:
+    name: Links between files
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check every link between the files of the repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The script uses the standard library alone, so the Python of the runner is
+          # enough. It opens no network connection.
+          python3 host/tools/check_links.py
 
   build:
     name: Build on ESP-IDF ${{ matrix.idf }}
