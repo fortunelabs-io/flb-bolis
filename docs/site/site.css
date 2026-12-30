@@ -1,0 +1,40 @@
+/* The colors of the site. The blue is the primary color of the figures. */
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #0b3d91;
+  --md-accent-fg-color: #0b3d91;
+  --md-typeset-a-color: #0b3d91;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #8fb4ff;
+  --md-accent-fg-color: #8fb4ff;
+  --md-typeset-a-color: #8fb4ff;
+}
+
+/* A code block is a dark panel in both modes, as a terminal is. */
+.md-typeset .highlight {
+  --md-code-bg-color: #131a2a;
+  --md-code-fg-color: #e7eaf0;
+  --md-code-bg-color--light: #131a2a;
+  --md-code-bg-color--lighter: #131a2a;
+  --md-default-fg-color--light: #a9b4c8;
+  --md-default-fg-color--lighter: #a9b4c8;
+  --md-default-fg-color--lightest: #a9b4c8;
+  --md-accent-fg-color: #8fb4ff;
+  --md-code-hl-constant-color: #c4a7ff;
+  --md-code-hl-special-color: #ffb27a;
+  --md-code-hl-function-color: #8fb4ff;
+  --md-code-hl-keyword-color: #c4a7ff;
+  --md-code-hl-name-color: #e7eaf0;
+  --md-code-hl-number-color: #ffb27a;
+  --md-code-hl-operator-color: #8fb4ff;
+  --md-code-hl-punctuation-color: #a9b4c8;
+  --md-code-hl-string-color: #9fe0a8;
+  --md-code-hl-variable-color: #ffb27a;
+  --md-code-hl-comment-color: #a9b4c8;
+}
+
+.md-typeset .highlight code {
+  color: var(--md-code-fg-color);
+  background-color: var(--md-code-bg-color);
+}

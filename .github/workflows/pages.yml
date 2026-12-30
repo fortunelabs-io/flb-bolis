@@ -1,9 +1,10 @@
-# Publishes the sample report on GitHub Pages.
+# Publishes the user pages and the sample report on GitHub Pages.
 #
-# GitHub shows a committed HTML file as source text, so a reader of the README opens the
-# report on Pages instead. The upload holds docs/sample-report and no other directory
-# (docs/adr/2026-12-30-the-sample-report-of-the-repository.md). The host cases of
-# checks.yml compare the report and its run record with their sources before a merge.
+# host/tools/build_site.py builds the site from docs/user/ and adds the report and the run
+# record of docs/sample-report/. It publishes no other directory
+# (docs/adr/2026-12-30-the-site-of-the-user-pages.md). checks.yml builds the same site
+# before a merge, and its host cases compare the report and its run record with their
+# sources.
 #
 # The Pages source of the repository is "GitHub Actions". Without that setting, the
 # deployment step fails.
@@ -12,40 +13,64 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ["docs/sample-report/**"]
+    paths:
+      - "docs/sample-report/**"
+      - "docs/site/**"
+      - "docs/user/**"
+      - "host/tools/build_site.py"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A deployment that started runs to its end, so the site never holds half of a sample.
+# A deployment that started runs to its end, so the site is never half complete.
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Publish the sample report
+  # This job installs packages from PyPI, so it holds no write permission.
+  build:
+    name: Build the site
     # A manual run can name any branch, and the site shows main alone.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          # Zensical needs 3.11 or later. The host package keeps its own minimum.
+          python-version: "3.13"
+
+      - name: Build the site
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check -r docs/site/requirements.txt
+          python host/tools/build_site.py site
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+  publish:
+    name: Publish the site
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     # The two write permissions belong to this job and to no other job of the repository.
     permissions:
-      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}bolis-3.html
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Upload the sample report
-        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        with:
-          path: docs/sample-report
-
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

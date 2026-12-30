@@ -143,6 +143,14 @@ The file states the version of statsmodels that computed it. Never edit the file
 .venv/bin/python tools/check_links.py
 ```
 
+`tools/build_site.py` builds the site of the [user pages](https://github.com/fortunelabs-io/flb-bolis/blob/main/docs/user/README.md), which the Pages workflow publishes. `docs/site/` holds its configuration. To change the site, change a page in `docs/user/`. The script needs Zensical and Python 3.11 or later, so run it in an environment of its own:
+
+```
+python3 -m venv <directory>
+<directory>/bin/pip install -r ../docs/site/requirements.txt
+<directory>/bin/python tools/build_site.py <output directory>
+```
+
 `tools/draw_figures.py` draws the two figures of [Hardware and bench setup](https://github.com/fortunelabs-io/flb-bolis/blob/main/docs/user/hardware.md). To change a figure, change the script and run it again. The script needs fontTools, which the `dev` extra does not install, and a variable font file of Inter 4. Run it in an environment of its own:
 
 ```

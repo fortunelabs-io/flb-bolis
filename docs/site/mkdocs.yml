@@ -1,0 +1,62 @@
+# The configuration of the site of the user pages.
+#
+# host/tools/build_site.py copies this file and the pages of docs/user/ into a work
+# directory and runs Zensical there. Do not run Zensical on this file directly.
+#
+# The file sets no repo_url, because that setting makes each page ask the GitHub API for
+# the number of stars. The site makes no request to another server.
+site_name: Bolis
+site_url: https://fortunelabs-io.github.io/flb-bolis/
+site_description: Find the variable that changes the frame loss of an ESP-NOW link.
+
+theme:
+  name: material
+  # The site loads no font from another server.
+  font: false
+  palette:
+    # The first entry follows the system. Without it, the site keeps the mode of the
+    # first visit.
+    - media: "(prefers-color-scheme)"
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-4
+        name: Follow the system
+  features:
+    - content.code.copy
+
+extra_css:
+  - site.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - toc:
+      permalink: true
+
+nav:
+  - Home: README.md
+  - Quickstart: quickstart.md
+  - Hardware and bench setup: hardware.md
+  - CLI reference: cli-reference.md
+  - Read the report: read-the-report.md
+  - Troubleshooting: troubleshooting.md
+  - Sample report: https://fortunelabs-io.github.io/flb-bolis/bolis-3.html
+  - Source on GitHub: https://github.com/fortunelabs-io/flb-bolis
