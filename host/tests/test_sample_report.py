@@ -120,5 +120,5 @@ def test_the_text_beside_the_report_states_the_verdict_and_its_limits() -> None:
     assert "This report states no verdict on the pair" in page
     assert "The verification pair of run 3 and run 4 passed" in notes
     assert "2026-12-25-the-second-run-of-the-new-pair.md" in notes
-    assert "no variable moved loss" in notes
+    assert "no variable changed the loss" in notes
     assert "2 more lost packets" in notes

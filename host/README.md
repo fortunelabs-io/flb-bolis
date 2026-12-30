@@ -119,7 +119,7 @@ The first port takes the sender role. `--facts` selects the facts to run, such a
 
 The script writes no evidence file. A number carries `[measured]` only when a file in [`evidence/`](https://github.com/fortunelabs-io/flb-bolis/blob/main/evidence/) states its provenance, and no script writes that file ([`evidence/README.md`](https://github.com/fortunelabs-io/flb-bolis/blob/main/evidence/README.md)). No output of the script holds a MAC address.
 
-`tools/moved_loss_simulation.py` compares options for the rule for moved loss on a simulated bench, and it produces the table of [`2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md`](https://github.com/fortunelabs-io/flb-bolis/blob/main/docs/adr/2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md). It needs no node and it reads no run record. It is a model, so no number that it prints is a measurement of a link.
+`tools/moved_loss_simulation.py` compares, on a simulated bench, options for the rule that decides whether a variable changed the loss. It produces the table of [`2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md`](https://github.com/fortunelabs-io/flb-bolis/blob/main/docs/adr/2026-12-24-the-repeat-of-a-swept-cell-and-the-drift-band.md). It needs no node and it reads no run record. It is a model, so no number that it prints is a measurement of a link.
 
 ```
 .venv/bin/python tools/moved_loss_simulation.py

@@ -4,7 +4,7 @@
 
 ## The result
 
-The verification pair of run 3 and run 4 passed on 2026-12-25, so its result counts as reproduced. The result is that no variable moved loss at channel 1 `[configured]`, power set value 44 `[configured]`, and payload 128 bytes `[configured]`. [The evidence file of the pair](../../evidence/2026-12-25-the-second-run-of-the-new-pair.md) states the verdict and how `bolis pair` computed it. The report itself gives no verdict, because it reads one run and the verdict needs both.
+The verification pair of run 3 and run 4 passed on 2026-12-25, so its result counts as reproduced. The result is that no variable changed the loss at channel 1 `[configured]`, power set value 44 `[configured]`, and payload 128 bytes `[configured]`. [The evidence file of the pair](../../evidence/2026-12-25-the-second-run-of-the-new-pair.md) states the verdict and how `bolis pair` computed it. The report itself gives no verdict, because it reads one run and the verdict needs both.
 
 ## The limits
 

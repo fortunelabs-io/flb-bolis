@@ -4,7 +4,7 @@
 
 Bolis shows which variable changes the packet loss of an ESP-NOW link between two ESP32-S3 boards. A **variable** is the channel, the transmit power, or the payload size. A **value** is one state of a variable, such as channel 8.
 
-**Loss** is the share of the sent packets that the receiver did not get. Bolis sends packets from one board to another on a bench, changes one variable at a time, and counts the packets that arrive. This is a **sweep**. At its end, Bolis writes one report that names each variable that changed the loss. Where the report says that a variable "moved loss", it means that the variable changed the loss.
+**Loss** is the share of the sent packets that the receiver did not get. Bolis sends packets from one board to another on a bench, changes one variable at a time, and counts the packets that arrive. This is a **sweep**. At its end, Bolis writes one report that names each variable that changed the loss.
 
 ## Requirements
 

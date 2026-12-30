@@ -930,7 +930,7 @@ def test_the_end_of_a_run_reads_as_the_specification_states() -> None:
     assert shown(document) == (
         "Success: the sweep finished in 13 min 36 s. 8 of 108 cells are valid.\n"
         "\n"
-        "Result: no variable moved loss.\n"
+        "Result: no variable changed the loss.\n"
         "  No two conditions of one variable stayed apart in all 3 visits by more\n"
         "  than the drift band.\n"
         "  Baseline loss interval  0.4% to 0.6% [derived]\n"
@@ -948,7 +948,7 @@ def test_the_end_of_a_run_names_each_variable_that_moved_loss() -> None:
     """The result names the variable, its two conditions, and their loss."""
     text = shown(document_with(two_channels(LOW_LOSSES, HIGH_LOSSES)))
 
-    assert "Result: channel moved loss.\n" in text
+    assert "Result: channel changed the loss.\n" in text
     assert "  Loss at channel 11      2% to 3% [derived]\n" in text
     assert "  Loss at channel 6       0.3% to 0.5% [derived]\n" in text
     assert "stayed apart" not in text
@@ -959,14 +959,14 @@ def test_the_end_of_a_run_names_each_variable_that_moved_loss() -> None:
     [
         pytest.param(
             two_channels(LOW_LOSSES, HIGH_LOSSES),
-            "Result: channel moved loss.",
-            "These variables moved loss",
+            "Result: channel changed the loss.",
+            "These variables changed the loss",
             id="moved",
         ),
         pytest.param(
             two_channels(LOW_LOSSES, LOW_LOSSES),
-            "Result: no variable moved loss.",
-            "No variable moved loss",
+            "Result: no variable changed the loss.",
+            "No variable changed the loss",
             id="not moved",
         ),
         pytest.param(
@@ -984,7 +984,7 @@ def test_the_terminal_and_the_report_state_one_result(
     document = document_with(cells)
     text = shown(document)
     page = render(document, "bolis-3.json")
-    start = page.index("<h2>What moved loss</h2>")
+    start = page.index("<h2>What changed the loss</h2>")
     paragraph = page[start : page.index("<h2>", start + 1)]
 
     assert terminal in text
@@ -1008,7 +1008,7 @@ def test_the_end_of_a_unicast_run_states_one_result_per_pass() -> None:
 
     broadcast, unicast = text.split("Unicast pass, ")
     assert "Broadcast pass, " in broadcast
-    assert "Result: channel moved loss." in broadcast
+    assert "Result: channel changed the loss." in broadcast
     assert "Result: none, because no condition" in unicast
     assert "8 of 108 cells are valid" in text
     assert text.endswith("Next: open the report.")
