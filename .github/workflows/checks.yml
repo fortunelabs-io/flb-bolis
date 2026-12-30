@@ -57,6 +57,7 @@ jobs:
       native: ${{ steps.filter.outputs.native }}
       host: ${{ steps.filter.outputs.host }}
       shell: ${{ steps.filter.outputs.shell }}
+      site: ${{ steps.filter.outputs.site }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,6 +83,7 @@ jobs:
               echo "native=true"
               echo "host=true"
               echo "shell=true"
+              echo "site=true"
             } >> "${GITHUB_OUTPUT}"
             exit 0
           fi
@@ -103,6 +105,7 @@ jobs:
               echo "native=true"
               echo "host=true"
               echo "shell=true"
+              echo "site=true"
             } >> "${GITHUB_OUTPUT}"
             exit 0
           fi
@@ -117,14 +120,18 @@ jobs:
           native="$(match "${common}|^components/|^\.clang-tidy$|^docs/Doxyfile$")"
           # The host cases read the sample report, which the Pages workflow publishes, and
           # the user pages, which they compare with the parser and the messages.
-          host="$(match "${common}|^host/|^schema/|^docs/(sample-report|user)/|^\.gitattributes$|^LICENSE$")"
+          host="$(match "${common}|^host/|^schema/|^docs/(sample-report|site|user)/|^\.gitattributes$|^LICENSE$")"
           shell_scripts="$(match "${common}|^tools/|\.sh$")"
 
-          printf 'native=%s host=%s shell=%s\n' "${native}" "${host}" "${shell_scripts}"
+          site="$(match "${common}|^docs/(sample-report|site|user)/|^host/tools/build_site\.py$")"
+
+          printf 'native=%s host=%s shell=%s site=%s\n' \
+            "${native}" "${host}" "${shell_scripts}" "${site}"
           {
             echo "native=${native}"
             echo "host=${host}"
             echo "shell=${shell_scripts}"
+            echo "site=${site}"
           } >> "${GITHUB_OUTPUT}"
 
   # The links between the files of the repository. This job reads no output of the job
@@ -144,6 +151,30 @@ jobs:
           # The script uses the standard library alone, so the Python of the runner is
           # enough. It opens no network connection.
           python3 host/tools/check_links.py
+
+  # The site that the Pages workflow publishes. This job builds it and publishes nothing,
+  # so a page that breaks the site does not reach main.
+  site:
+    name: Site of the user pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          # The version matches the one in pages.yml.
+          python-version: "3.13"
+
+      - name: Build the site
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check -r docs/site/requirements.txt
+          python host/tools/build_site.py site
 
   build:
     name: Build on ESP-IDF ${{ matrix.idf }}

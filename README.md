@@ -29,6 +29,7 @@ Bench runs on two ESP32-S3 boards have completed, and [`evidence/`](evidence/REA
 | `schema/` | The JSON Schema of the run record format |
 | `docs/` | The specification, the design, the Doxygen configuration, and the MISRA compliance files |
 | `docs/user/` | The user guide |
+| `docs/site/` | The configuration of the site that shows the user guide |
 | `evidence/` | The evidence of the bench runs |
 | `tools/` | The developer scripts of the repository |
 | `CHANGELOG.md` | The limits of the first release, and the changes of each version |

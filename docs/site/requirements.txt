@@ -1,0 +1,3 @@
+# The generator of the site. host/tools/build_site.py runs it. Pin one exact version,
+# because a 0.x release can change the result.
+zensical==0.1.8
