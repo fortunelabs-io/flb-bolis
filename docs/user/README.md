@@ -10,7 +10,7 @@ Bolis shows which variable changes the packet loss of an ESP-NOW link between tw
 
 - **Two ESP32-S3 boards.** Each board needs a USB-UART bridge, which is the chip behind the USB connector marked "UART". [Hardware and bench setup](./hardware.md#supported-boards) shows how to check your boards.
 - **Two USB cables that carry data.** Some USB cables carry power only.
-- **One computer with Python 3.10 or later.** Every bench run of Bolis used Linux. The tests of the host package also pass on Windows and macOS, but no bench run used them.
+- **One computer with Python 3.10 or later.** Bolis is tested with boards on Linux only.
 
 Bolis replaces the firmware on both boards. Your own application does not run on them until you write it again.
 
@@ -52,10 +52,10 @@ Until the release, you can build Bolis from source. [The README of the host pack
 
 These limits of the first release have no solution yet:
 
-- **A variable that moves loss has no reproduced result.** One pair of runs has passed, and in both runs no variable moved loss. No pair shows that two runs name the same variable.
-- **A board without a USB-UART bridge does not work.** The firmware reads its commands from the UART alone. The source code shows this limit, and no bench run tested such a board.
-- **No test compared Bolis with a known loss.** The tests check the calculations. No test on hardware removed a known share of packets and compared it with the report.
-- **The LED of some boards shows no state.** The firmware uses the LED pin GPIO48. The ESP32-S3-DevKitC-1 v1.1 has its LED on GPIO38, so its LED shows no state. No bench run tested that board.
+- **A variable that moves loss has no reproduced result.** One pair of runs has passed, and in both runs no variable moved loss.
+- **A board without a USB-UART bridge does not work.** The firmware reads its commands from the UART alone.
+- **No hardware test compared the report with a known loss.**
+- **The LED of some boards shows no state.** The firmware uses the LED pin GPIO48. The ESP32-S3-DevKitC-1 v1.1 has its LED on GPIO38, so its LED shows no state.
 - **Bolis uses one packet limit, 1470 bytes `[configured]`.** If your application splits its messages at 250 bytes, the report does not show the loss of those messages.
 
 Next step: check your boards against the list in [Quickstart](./quickstart.md#requirements).

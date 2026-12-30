@@ -11,7 +11,7 @@ Your first report takes five steps: install Bolis, connect two boards, write the
 
 - **Boards:** two ESP32-S3 boards, each with a USB-UART bridge. [Check your boards](./hardware.md#supported-boards) before you continue.
 - **Cables:** two USB cables that carry data.
-- **Computer:** Python 3.10 or later. Every bench run used Linux.
+- **Computer:** Python 3.10 or later.
 - **Firmware:** Bolis replaces the firmware on both boards.
 - **Time:** about 25 minutes `[proposal]` for steps 1 to 4. The sweep alone took 14 min 5 s `[measured]` in [the run of 2026-12-26](../../evidence/2026-12-26-the-guided-run-on-two-nodes.md).
 
@@ -155,7 +155,7 @@ name each other with --run-id and --pair, on two days (UTC).
 
 **Expected result.** The first line starts with `Success`, and the end names a report. If not, see [Run](./troubleshooting.md#run).
 
-Your numbers and your result differ from this example, which comes from [a bench run of 2026-12-28](../../evidence/2026-12-28-the-run-options-and-a-lost-cable.md). `Result: no variable moved loss.` is a valid result too. [Read the report](./read-the-report.md) explains each number.
+Your numbers will differ. `Result: no variable moved loss.` is a valid result too. [Read the report](./read-the-report.md) explains each number.
 
 ## 5. Open the report
 
@@ -168,7 +168,5 @@ xdg-open bolis-*.html
 If the directory contains more than one report, open the file that the line `Report` names. On Windows and macOS, open that file from the file manager.
 
 **Expected result.** The title of the page is "Bolis run" with your run ID, and the first section is "What moved loss". If not, see [Report](./troubleshooting.md#report).
-
-The result has three limits, and [Read the report](./read-the-report.md) lists them.
 
 Next step: [read the report](./read-the-report.md) to learn what your result means and how far you can trust it.

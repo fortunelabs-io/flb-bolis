@@ -4,7 +4,7 @@
 
 The result is the first sentence below the heading "What moved loss": it names each variable that moved loss, or it states that no variable did.
 
-Two facts limit how far you can trust the result. It holds for your two boards in one position and at one baseline. One run does not show that the result repeats, and [a second run](#verify-a-result) can test that.
+One run does not show that the result repeats. [A second run](#verify-a-result) can test that.
 
 Three limits apply to every report:
 
@@ -54,13 +54,13 @@ The report draws one chart for each variable. This chart belongs to the same exa
 - **The shaded range** is the baseline loss interval.
 - **A missing value** is the baseline itself. This run had channel 6 as its baseline, so the shaded range shows the loss of channel 6.
 
-Channel 3 shows why Bolis makes three visits. One visit of channel 3 lost as much as channel 1, and the other two lost less. A single visit can mislead you.
+Channel 3 shows why Bolis makes three visits. One visit of channel 3 lost as much as channel 1, and the other two lost less.
 
 In the chart of the payload size, open squares show the loss of whole messages. A message larger than 1470 bytes needs more than one packet, and it is lost if one of its packets is lost.
 
 ### Recommended action
 
-At this baseline, channel 8 lost fewer packets than channel 1. No second run tested this result, so do not base a product decision on it. The report also does not state why channel 1 lost packets. If a result matters to you, [verify the result](#verify-a-result).
+At this baseline, channel 8 lost fewer packets than channel 1. The report does not state why. Before you rely on a result, [verify it](#verify-a-result).
 
 ## No variable moved loss
 
@@ -102,21 +102,21 @@ Below it, the section "What moved loss" states:
 
 **Result.** This run has no result. Bolis finished 66 of 108 cells `[measured]`, so no value had its three visits. If a run stops later, some values have three visits, and the report then names the values that it omits.
 
-Correct the cause that the report states. Then start a new run. Do not use a stopped run for a comparison.
+Correct the cause that the report states. Then start a new run.
 
 ## Other report sections
 
 | Section | Content |
 |---|---|
 | Test condition | The firmware, the baseline, and the fixed settings of the run |
-| Declared geometry | Your own description of the bench. Bolis did not check it |
+| Declared geometry | Your own description of the bench |
 | Loss by variable | One chart for each variable |
 | Send-to-callback time | Only in a unicast run: how long each packet took until its acknowledgment, with the retries |
 | Coverage and limits | The three limits, and the other run of the pair if the run has one |
 | Origin labels | The meaning of the four labels |
 | The broadcast passes in run order | Every cell in the order of the sweep, with its loss and its wait share |
 
-The **wait share** is the share of packets that took longer to send than the packet itself needs on the air. It states what the sender sensed. It does not state who used the channel or whether that was WiFi. If two cells have different payload sizes, do not compare their wait shares.
+The **wait share** is the share of packets that took longer to send than the packet itself needs on the air. It states what the sender sensed. If two cells have different payload sizes, do not compare their wait shares.
 
 A unicast run has two results, one for each pass. **First-attempt loss** counts every packet that did not arrive the first time. **Post-retry loss** counts the packets that the radio did not deliver after all its retries.
 
@@ -169,7 +169,7 @@ The pair passes if three conditions hold:
 - The baseline loss intervals of the two runs overlap.
 - Both runs name the same variables, or both name none.
 
-A pair that passes shows that the result repeated with these boards, in this position, on another day. It does not show that the result holds for other boards or in another place. A pair that does not pass does not show the reason. The position, the radio environment, or both can have changed.
+A pair that passes shows that the result repeated with these boards, in this position, on another day. It does not show that the result holds for other boards or in another place. If the pair does not pass, the position or the radio environment can have changed.
 
 ## Compare two reports
 
@@ -180,6 +180,6 @@ You can compare two reports if all of these conditions hold:
 - **The mode is the same.** Compare the same kind of loss. First-attempt loss and post-retry loss are different quantities.
 - **The position is the same.** Both reports declare it. If you want to test another position or another enclosure, change that one thing only.
 
-Even then, a difference between two reports has more than one possible cause, because Bolis does not control the radio environment. Repeat both runs before you trust the difference.
+Repeat both runs before you trust a difference.
 
 Next step: if your result matters for a decision, [verify the result](#verify-a-result).
