@@ -32,6 +32,7 @@ from bolis.transport import (
     SerialPort,
     Transport,
     UsbPort,
+    is_port_denied,
     list_usb_ports,
     open_serial_port,
 )
@@ -507,6 +508,29 @@ def test_a_port_that_the_system_denies_names_the_group(
         open_serial_port("/dev/ttyUSB0")
 
     assert "group that owns the port" in caught.value.action
+
+
+def test_a_denied_port_is_found_behind_the_error_of_another_library() -> None:
+    """The number of the system decides, whichever error carries it in its chain."""
+    denied = serial.SerialException(errno.EACCES, "the text does not matter")
+    explicit = RuntimeError("could not open the port")
+    explicit.__cause__ = denied
+    implicit = RuntimeError("could not open the port")
+    implicit.__context__ = denied
+
+    assert is_port_denied(denied)
+    assert is_port_denied(explicit)
+    assert is_port_denied(implicit)
+
+
+def test_the_text_of_an_error_does_not_make_a_port_denied() -> None:
+    """Another number and an error without a number both keep the common advice."""
+    busy = serial.SerialException(errno.EBUSY, "Permission denied")
+    unnumbered = RuntimeError("[Errno 13] Permission denied")
+    unnumbered.__context__ = busy
+
+    assert not is_port_denied(busy)
+    assert not is_port_denied(unnumbered)
 
 
 class LostRawSerial(FakeRawSerial):

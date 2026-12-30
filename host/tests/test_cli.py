@@ -1,5 +1,6 @@
 """Tests for the bolis command line interface."""
 
+import errno
 import hashlib
 import itertools
 import json
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import serial
 from examples import EXPECTED_BINS, RSSI_KEYS
 from test_console import BAR, COLOR, Terminal, colored_parts, screen_of
 
@@ -1760,6 +1762,53 @@ def test_a_port_that_does_not_open_lists_the_ports(
     assert lines[2].startswith("Check the name of the port")
     assert f"  {PORTS[0]}   USB Serial" in lines
     assert lines[-1] == "The system reported: [Errno 2] No such file"
+
+
+@pytest.mark.parametrize(
+    ("number", "advice"),
+    [
+        (errno.EACCES, "Add your user to the group that owns the port"),
+        (errno.ENOENT, "Check the name of the port and the USB cable"),
+    ],
+)
+def test_both_commands_state_the_same_advice_for_a_port(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    number: int,
+    advice: str,
+) -> None:
+    """One cause draws one advice, whichever library opened the port."""
+
+    class RefusedSerial:
+        """A serial port that the system does not open."""
+
+        def __init__(self, port: str | None = None, **_options: object) -> None:
+            """Opens the port at once when the caller names it, as pyserial does."""
+            if port is not None:
+                self.open()
+
+        def open(self) -> None:
+            """Raises what pyserial raises for a port that does not open."""
+            raise serial.SerialException(number, "could not open port")
+
+    write_firmware(tmp_path)
+    list_two_boards(monkeypatch)
+    monkeypatch.setattr(bolis.flasher, "FIRMWARE_DIRECTORY", tmp_path)
+    monkeypatch.setattr(serial, "Serial", RefusedSerial)
+
+    assert main(["flash", *PORTS]) == 1
+    flash_lines = capsys.readouterr().err.splitlines()
+    assert main(["run", *PORTS, "--out", str(tmp_path)]) == 1
+    run_lines = capsys.readouterr().err.splitlines()
+
+    start = flash_lines.index(
+        f"bolis: Bolis did not detect the chip of the board on {PORTS[0]}."
+    )
+    assert flash_lines[start + 1] == f"Bolis wrote nothing to the board on {PORTS[0]}."
+    assert flash_lines[start + 2].startswith(advice)
+    assert run_lines[0] == f"bolis: the host did not open the port {PORTS[0]}."
+    assert run_lines[2] == flash_lines[start + 2]
 
 
 def test_a_board_that_does_not_answer_is_named(

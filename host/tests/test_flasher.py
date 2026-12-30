@@ -4,12 +4,14 @@ Every case runs offline. A stub backend stands in for the esptool Python API,
 so no case opens a serial port and no case needs a node.
 """
 
+import errno
 import hashlib
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
+import serial
 from esptool.targets import CHIP_DEFS
 
 from bolis import BolisError
@@ -19,6 +21,7 @@ from bolis.flasher import (
     MANIFEST_VERSION,
     SHA256_TEXT_LENGTH,
     BolisFlashError,
+    EsptoolBackend,
     chip_key,
     confirm_node,
     flash_node,
@@ -548,6 +551,82 @@ def test_a_failed_write_states_what_each_board_holds(
     assert outcome in error.outcome
     assert "the command again" in error.action or "Close every" in error.action
     assert error.detail == "The system reported: Failed to connect"
+
+
+def _refuse_ports(monkeypatch: pytest.MonkeyPatch, number: int) -> None:
+    """Makes pyserial refuse every port with one error number of the system.
+
+    esptool stays in place, so a case reads the error that esptool builds from
+    the error of pyserial.
+
+    Args:
+        monkeypatch: The patcher of the test case.
+        number: The error number, such as errno.EACCES.
+    """
+
+    class RefusedSerial:
+        """A serial port that the system does not open."""
+
+        def __init__(self, *_args: object, **_options: object) -> None:
+            """Takes the settings of pyserial and opens nothing."""
+
+        def open(self) -> None:
+            """Raises what pyserial raises for a port that does not open."""
+            raise serial.SerialException(number, "could not open port")
+
+    monkeypatch.setattr(serial, "Serial", RefusedSerial)
+
+
+def test_a_denied_port_states_how_to_get_the_right_to_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cable and the name are correct, so the advice is the group of the port."""
+    _refuse_ports(monkeypatch, errno.EACCES)
+    with pytest.raises(BolisFlashError) as caught:
+        flash_node(
+            PORTS[0],
+            lambda _port: _hello_line(),
+            directory=_release(tmp_path),
+            backend=EsptoolBackend(),
+        )
+
+    error = caught.value
+    assert error.outcome == f"Bolis wrote nothing to the board on {PORTS[0]}."
+    assert "group that owns the port" in error.action
+    assert "USB cable" not in error.action
+
+
+@pytest.mark.parametrize("number", [errno.ENOENT, errno.EBUSY])
+def test_a_port_that_fails_for_another_reason_keeps_the_port_advice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, number: int
+) -> None:
+    """An absent port and a busy port both need a look at the port itself."""
+    _refuse_ports(monkeypatch, number)
+    with pytest.raises(BolisFlashError) as caught:
+        flash_node(
+            PORTS[0],
+            lambda _port: _hello_line(),
+            directory=_release(tmp_path),
+            backend=EsptoolBackend(),
+        )
+
+    error = caught.value
+    assert error.outcome == f"Bolis wrote nothing to the board on {PORTS[0]}."
+    assert error.action.startswith("Check the name of the port and the USB cable")
+    assert "group" not in error.action
+
+
+def test_a_chip_that_does_not_answer_keeps_the_port_advice(tmp_path: Path) -> None:
+    """A port that opened is not denied, so a silent chip draws the common advice."""
+    with pytest.raises(BolisFlashError) as caught:
+        flash_node(
+            PORTS[0],
+            lambda _port: _hello_line(),
+            directory=_release(tmp_path),
+            backend=FailingBackend("detect", PORTS[0]),
+        )
+
+    assert caught.value.action.startswith("Check the name of the port")
 
 
 def test_a_board_that_does_not_answer_after_the_write_states_the_next_step(
