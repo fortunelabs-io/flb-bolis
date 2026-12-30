@@ -1,7 +1,7 @@
 # The site of the user pages
 
 Date: 2026-12-30
-Status: Proposed
+Status: Accepted
 
 ## Context
 
