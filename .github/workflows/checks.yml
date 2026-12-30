@@ -115,7 +115,8 @@ jobs:
 
           common='^(\.github/workflows/|mise\.toml$)'
           native="$(match "${common}|^components/|^\.clang-tidy$|^docs/Doxyfile$")"
-          host="$(match "${common}|^host/|^schema/|^LICENSE$")"
+          # The host cases read the sample report, which the Pages workflow publishes.
+          host="$(match "${common}|^host/|^schema/|^docs/sample-report/|^\.gitattributes$|^LICENSE$")"
           shell_scripts="$(match "${common}|^tools/|\.sh$")"
 
           printf 'native=%s host=%s shell=%s\n' "${native}" "${host}" "${shell_scripts}"

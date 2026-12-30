@@ -55,6 +55,6 @@ One row per question, with the answer and the change that the answer triggers. A
 
 ## What this directory does not hold
 
-- A run record. The host writes one JSON file per run, under the directory that `--out` names ([`docs/design.md` section 7](../docs/design.md#7-the-run-record)).
-- A report. The host writes one static HTML file beside the run record ([`docs/design.md` section 8](../docs/design.md#8-the-report)).
+- A run record. The host writes one JSON file per run, under the directory that `--out` names ([`docs/design.md` section 7](../docs/design.md#7-the-run-record)). The evidence file states the SHA-256 of the record.
+- A report. The host writes one static HTML file beside the run record ([`docs/design.md` section 8](../docs/design.md#8-the-report)). [`docs/sample-report/`](../docs/sample-report/README.md) holds the one report that the repository shows, with its record.
 - A build output, a firmware image, or a MAC address.
