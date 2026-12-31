@@ -477,7 +477,7 @@ The channels, in order, are the GitHub repository, PyPI, the ESP Component Regis
 
 **The wheel.** The wheel holds the modules of the host package, the type marker `py.typed`, the run record schema, the license text, and the firmware images with their manifest. A wheel built from a checkout holds no image and no manifest, because git tracks neither. The schema and the license are copies, because a build reads no file above `host/`. `schema/run-record.schema.json` and `LICENSE` at the repository root are the sources, and a test fails when a copy differs from its source. The host reads the schema from its own package alone. If the schema does not load, `bolis run` stops before it opens a port. CI installs the wheel on Linux, Windows, and macOS, and it runs every host test against the installed package.
 
-**The firmware images.** The host package carries one directory, `host/src/bolis/firmware/`. CI writes one image per supported chip and one `manifest.json` into that directory at release time, and git tracks neither the images nor the manifest. The manifest carries `manifest_version`, and the first version is 1. Each entry carries the file name, the SHA-256 of the image file, the ELF SHA-256 that the image reports in its `hello` reply, and the Bolis version that built it ([`2026-11-10-firmware-image-carriage.md`](./adr/2026-11-10-firmware-image-carriage.md)).
+**The firmware images.** The host package carries one directory, `host/src/bolis/firmware/`. CI writes one image per supported chip and one `manifest.json` into that directory when it builds a candidate, and git tracks neither the images nor the manifest ([`2027-01-01-the-candidate-of-a-release.md`](./adr/2027-01-01-the-candidate-of-a-release.md)). The manifest carries `manifest_version`, and the first version is 1. Each entry carries the file name, the SHA-256 of the image file, the ELF SHA-256 that the image reports in its `hello` reply, and the Bolis version that built it ([`2026-11-10-firmware-image-carriage.md`](./adr/2026-11-10-firmware-image-carriage.md)).
 
 `bolis flash` detects the chip of each node through the esptool Python API, reads the manifest, and resolves the entry of the detected chip. It stops before it writes when the manifest names no entry for that chip. It computes the SHA-256 of the image file and refuses to write when the value differs from the entry. After the write, the host reads the `hello` reply and refuses the node when its `elf_sha256` differs from the entry. The run record states the ELF SHA-256 that the node reported, as a `[measured]` value ([`2026-11-10-firmware-image-carriage.md`](./adr/2026-11-10-firmware-image-carriage.md)).
 
@@ -487,7 +487,31 @@ Authenticity rests on the wheel that PyPI serves, because the manifest travels b
 
 A source build reports the firmware path `source` and matches no manifest entry, so `bolis flash` serves the prebuilt path alone ([`2026-11-10-firmware-image-carriage.md`](./adr/2026-11-10-firmware-image-carriage.md)).
 
-**Compatibility.** CI builds the component on ESP-IDF v5.5 and on each later minor release that Espressif supports. ESP-IDF v5.5 is supported through 2028-01-21, and a new record settles whether to raise the minimum before that date. The first chip is the ESP32, and the ESP32-S3, ESP32-C3, and ESP32-C6 follow as hardware allows, each with its own prebuilt image ([`2026-10-01-esp-idf-v5-5-minimum.md`](./adr/2026-10-01-esp-idf-v5-5-minimum.md), [thinkbook section 11](./fortunelabs_bolis_thinkbook.md#11-compatibility-failure-handling-and-distribution), [`2026-10-01-radio-ownership-and-prebuilt-firmware.md`](./adr/2026-10-01-radio-ownership-and-prebuilt-firmware.md)).
+**The supported chips.** The first release supports the ESP32-S3. A chip is supported when two boards of that chip pass one bench test with the files of a candidate:
+
+- `bolis flash` writes the image to both boards, and both nodes confirm the ELF SHA-256 of the manifest.
+- `bolis run` completes the default plan with exit status 0, and every cell is valid.
+
+An evidence file states the test, and the manifest of a release names only the chips that passed. The ESP32 joins the first release if it passes before the bench test of that release ends, and the release does not wait for it. The ESP32-C3 and the ESP32-C6 wait for a later release. CI builds the bench example for each supported chip on every pull request that changes the firmware. It also builds the example for the ESP32, which protects the source build of that chip ([`2027-01-01-the-supported-chips-of-the-first-release.md`](./adr/2027-01-01-the-supported-chips-of-the-first-release.md)).
+
+**The candidate.** A candidate is the set of files that one tag `v<version>-rc.<n>` produces: the wheel, one image for each supported chip, `manifest.json`, and a list of hashes. The list states the SHA-256 of each file and the ELF SHA-256 of each image. The package files state the final version number without the suffix. Every candidate of one version therefore carries a wheel with the same file name, and only the SHA-256 tells two of them apart ([`2027-01-01-the-candidate-of-a-release.md`](./adr/2027-01-01-the-candidate-of-a-release.md)).
+
+**The release steps.** A release takes these steps ([`2027-01-01-the-candidate-of-a-release.md`](./adr/2027-01-01-the-candidate-of-a-release.md)):
+
+1. A tag `v<version>-rc.<n>` starts the release workflow. No other event starts it.
+2. The workflow checks that the commit of the tag is on `main`, and that the tag, the host package, and the component state one version.
+3. Every job of the Checks workflow passes on that commit.
+4. The workflow builds one image for each supported chip on ESP-IDF v5.5.7, in the container `espressif/idf:v5.5.7`, which it names by its digest.
+5. The workflow writes the manifest, and the reader of the host package accepts it.
+6. The workflow builds the wheel, which carries the images and the manifest.
+7. The workflow stores the files and the list of hashes in a draft release on GitHub. It publishes nothing, and only an account with push access can open the draft.
+8. The bench test and the trial of the documentation use the files of that draft.
+9. The final tag `v<version>` names the commit of the candidate. It starts no build.
+10. PyPI and the GitHub release carry the files of the candidate byte for byte. PyPI receives the wheel alone, because a source distribution holds no image.
+
+If one of the steps 2 to 6 fails, the workflow stores no file. If the firmware or the host package changes, a new candidate takes the next `n`, and the steps start again. A tag never moves. A second build of one commit gives another ELF SHA-256, so a build for the final tag would publish an image that no bench test used.
+
+**Compatibility.** CI builds the component on ESP-IDF v5.5 and on each later minor release that Espressif supports. ESP-IDF v5.5 is supported through 2028-01-21, and a new record settles whether to raise the minimum before that date ([`2026-10-01-esp-idf-v5-5-minimum.md`](./adr/2026-10-01-esp-idf-v5-5-minimum.md), [thinkbook section 11](./fortunelabs_bolis_thinkbook.md#11-compatibility-failure-handling-and-distribution)). The prebuilt images use ESP-IDF v5.5.7, which corrects a heap corruption that a malformed ESP-NOW packet causes. A source build on an earlier v5.5 release can still hold that defect ([`2027-01-01-the-candidate-of-a-release.md`](./adr/2027-01-01-the-candidate-of-a-release.md)).
 
 ## 12. The coding baseline and the checks
 

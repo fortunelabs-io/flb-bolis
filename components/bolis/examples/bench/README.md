@@ -13,11 +13,11 @@ The example project for source builds and for the prebuilt images (`docs/adr/202
 Build from the repository root:
 
 ```bash
-idf.py -C components/bolis/examples/bench set-target esp32
+idf.py -C components/bolis/examples/bench set-target esp32s3
 idf.py -C components/bolis/examples/bench build
 ```
 
-The ESP32 is the first supported chip. The build needs ESP-IDF v5.5 or later.
+The first release supports the ESP32-S3 (`docs/adr/2027-01-01-the-supported-chips-of-the-first-release.md`). The build needs ESP-IDF v5.5 or later.
 
 ## Show the state on an LED
 
