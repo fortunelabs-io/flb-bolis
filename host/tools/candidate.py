@@ -45,6 +45,9 @@ FIRMWARE: Final = REPOSITORY / "host" / "src" / "bolis" / "firmware"
 # The name follows the usual form of such a list, and `sha256sum --check` reads it.
 HASHES_NAME: Final = "SHA256SUMS"
 
+# The line of a notices file that names its image, as notices.py writes it.
+ELF_LINE: Final = "ELF SHA-256 of the image: "
+
 VERSION: Final = r"\d+\.\d+\.\d+"
 CANDIDATE_TAG: Final = re.compile(rf"v({VERSION})-rc\.[1-9]\d*")
 HOST_VERSION: Final = re.compile(rf'^version = "({VERSION})"$', re.MULTILINE)
@@ -105,6 +108,18 @@ def supported_chips(path: Path = CHIPS_FILE) -> tuple[str, ...]:
     if len(set(chips)) != len(chips):
         raise CandidateError(f"{path} names a chip twice.")
     return tuple(chips)
+
+
+def notices_name(chip: str) -> str:
+    """Returns the name of the file that holds the notices of an image.
+
+    Args:
+        chip: The chip of the image, in the form that the manifest uses.
+
+    Returns:
+        The file name.
+    """
+    return f"bolis-{chip}-notices.txt"
 
 
 def stated_version(path: Path, pattern: re.Pattern[str]) -> str:
@@ -214,16 +229,18 @@ def image_facts(image: bytes) -> ImageFacts:
 def write_manifest(
     images: Path, firmware: Path, chips: Sequence[str], version: str
 ) -> None:
-    """Copies the images into the host package and writes their manifest.
+    """Copies the images and their notices, and writes the manifest.
 
     Args:
-        images: The directory that holds one file bolis-<chip>.bin for each chip.
+        images: The directory that holds one image and one notices file for each chip,
+            as bolis-<chip>.bin and bolis-<chip>-notices.txt.
         firmware: The firmware directory of the host package.
         chips: The supported chips.
         version: The Bolis version that built the images.
 
     Raises:
-        CandidateError: The images are not those of the supported chips.
+        CandidateError: The images are not those of the supported chips, or an image
+            has no notices of its own.
         BolisFlashError: The reader of the host package refuses the result.
     """
     expected = {f"bolis-{chip}.bin": chip for chip in chips}
@@ -233,7 +250,7 @@ def write_manifest(
             f"{images} holds {found}, and the supported chips need {sorted(expected)}."
         )
     # An image of an earlier build would enter the wheel without a manifest entry.
-    for stale in firmware.glob("*.bin"):
+    for stale in (*firmware.glob("*.bin"), *firmware.glob("*-notices.txt")):
         stale.unlink()
 
     entries = []
@@ -242,6 +259,13 @@ def write_manifest(
         facts = image_facts(image)
         if facts.chip_id != CHIP_DEFS[chip].IMAGE_CHIP_ID:
             raise CandidateError(f"{name} holds an image for another chip.")
+        notices = images / notices_name(chip)
+        if not notices.is_file():
+            raise CandidateError(f"{name} has no file {notices.name}.")
+        lines = notices.read_text(encoding="utf-8").splitlines()
+        if f"{ELF_LINE}{facts.elf_sha256}" not in lines:
+            raise CandidateError(f"{notices.name} belongs to another image.")
+        shutil.copyfile(notices, firmware / notices.name)
         (firmware / name).write_bytes(image)
         entries.append(
             {
@@ -278,12 +302,16 @@ def collect(
 
     Raises:
         CandidateError: The name of the wheel states another version, or the wheel does
-            not carry the images and the manifest of the firmware directory.
+            not carry the images, the notices, and the manifest of the firmware
+            directory.
     """
     if wheel.name != f"bolis-{version}-py3-none-any.whl":
         raise CandidateError(f"{wheel.name} is not the wheel of version {version}.")
     entries = read_manifest(firmware)
-    names = sorted([MANIFEST_NAME, *(entry.file for entry in entries.values())])
+    names = [MANIFEST_NAME]
+    for entry in entries.values():
+        names += [entry.file, notices_name(entry.chip)]
+    names.sort()
     prefix = "bolis/firmware/"
     with zipfile.ZipFile(wheel) as archive:
         carried = sorted(

@@ -87,3 +87,4 @@ A later record can amend an accepted record by adding to it, which leaves the am
 | 2026-12-30 | [The site of the user pages](./2026-12-30-the-site-of-the-user-pages.md) | Accepted |
 | 2027-01-01 | [The supported chips of the first release](./2027-01-01-the-supported-chips-of-the-first-release.md) | Accepted |
 | 2027-01-01 | [The candidate of a release](./2027-01-01-the-candidate-of-a-release.md) | Accepted |
+| 2027-01-01 | [The notices of third-party parts](./2027-01-01-the-notices-of-third-party-parts.md) | Accepted |
