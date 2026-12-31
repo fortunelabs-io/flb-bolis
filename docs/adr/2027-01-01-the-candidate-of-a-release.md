@@ -1,7 +1,7 @@
 # The candidate of a release
 
 Date: 2027-01-01
-Status: Proposed
+Status: Accepted
 
 ## Context
 

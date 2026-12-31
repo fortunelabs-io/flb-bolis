@@ -1,7 +1,7 @@
 # The supported chips of the first release
 
 Date: 2027-01-01
-Status: Proposed
+Status: Accepted
 
 ## Context
 
