@@ -1,7 +1,7 @@
 # The notices of third-party parts
 
 Date: 2027-01-01
-Status: Proposed
+Status: Accepted
 
 ## Context
 
