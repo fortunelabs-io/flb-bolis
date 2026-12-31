@@ -92,11 +92,24 @@ jobs:
             --output "${GITHUB_WORKSPACE}/image/bolis-${BOL_CHIP}.bin"
           sha256sum "${BOL_PROJECT}/build/bolis_bench.elf" image/*.bin
 
-      - name: Hand the image to the next job
+      - name: Write the notices of the third-party parts in the image
+        shell: bash
+        env:
+          BOL_CHIP: ${{ matrix.chip }}
+          BOL_PROJECT: components/bolis/examples/bench
+        run: |
+          set -euo pipefail
+          . "${IDF_PATH}/export.sh"
+          # The script reads the link maps of this build and the license files of this
+          # container, and it fails when a linked part has no known license.
+          python host/tools/notices.py "${BOL_PROJECT}/build" \
+            "image/bolis-${BOL_CHIP}-notices.txt" --image "bolis-${BOL_CHIP}.bin"
+
+      - name: Hand the image and its notices to the next job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-${{ matrix.chip }}
-          path: image/bolis-${{ matrix.chip }}.bin
+          path: image
           if-no-files-found: error
           retention-days: 1
 

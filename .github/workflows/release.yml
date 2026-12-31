@@ -108,4 +108,4 @@ jobs:
           gh release create "${BOL_TAG}" candidate/* \
             --draft --prerelease --verify-tag \
             --title "${BOL_TAG}" \
-            --notes "The files of a release candidate. SHA256SUMS lists the hash of each file and the ELF SHA-256 of each image. The bench test uses these files, and the release publishes the same files."
+            --notes "The files of a release candidate. SHA256SUMS lists the hash of each file and the ELF SHA-256 of each image. Each notices file lists the software in its image and the licenses of that software. The bench test uses these files, and the release publishes the same files."

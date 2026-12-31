@@ -44,14 +44,15 @@ bolis = "bolis.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-# The images and the manifest reach the wheel from the build directory of a
-# release, where CI writes them. Git tracks neither, so a wheel built from a
-# checkout carries neither
+# The images, their notices, and the manifest reach the wheel from the build
+# directory of a candidate, where CI writes them. Git tracks none of them, so a
+# wheel built from a checkout carries none
 # (docs/adr/2026-11-10-firmware-image-carriage.md). The schema is a copy of
 # schema/run-record.schema.json, which git tracks.
 bolis = [
     "py.typed",
     "firmware/*.bin",
+    "firmware/*-notices.txt",
     "firmware/manifest.json",
     "schema/run-record.schema.json",
 ]

@@ -149,7 +149,7 @@ jobs:
           # The files that decide what a candidate holds. A change of the firmware or of
           # the host modules alone does not change how a candidate is built.
           release='^components/bolis/(idf_component\.yml$|Kconfig$|examples/bench/)'
-          release="${release}|^host/(pyproject\.toml$|tools/candidate\.py$|src/bolis/flasher\.py$)"
+          release="${release}|^host/(pyproject\.toml$|tools/(candidate|notices)\.py$|src/bolis/flasher\.py$)"
           release="${release}|^\.gitattributes$"
           candidate="$(match "${common}|${release}")"
 

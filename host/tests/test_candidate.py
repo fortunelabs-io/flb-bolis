@@ -60,6 +60,16 @@ def merged_image(chip: str = "esp32s3") -> bytes:
     return bytes(image)
 
 
+def write_image(
+    directory: Path, chip: str = "esp32s3", elf: bytes = ELF_SHA256
+) -> None:
+    """Writes the image of the ESP32-S3 job and its notices, as the job names them."""
+    (directory / "bolis-esp32s3.bin").write_bytes(merged_image(chip))
+    (directory / "bolis-esp32s3-notices.txt").write_text(
+        f"The software\nELF SHA-256 of the image: {elf.hex()}\n", encoding="utf-8"
+    )
+
+
 @pytest.fixture
 def package(tmp_path: Path, candidate: ModuleType) -> Path:
     """Returns a firmware directory with the manifest of one ESP32-S3 image."""
@@ -67,7 +77,7 @@ def package(tmp_path: Path, candidate: ModuleType) -> Path:
     firmware = tmp_path / "firmware"
     images.mkdir()
     firmware.mkdir()
-    (images / "bolis-esp32s3.bin").write_bytes(merged_image())
+    write_image(images)
     candidate.write_manifest(images, firmware, ("esp32s3",), "1.0.0")
     return firmware
 
@@ -171,8 +181,13 @@ def test_an_image_of_an_earlier_build_goes_away(
 ) -> None:
     """The wheel takes every image of the directory, so a stale one would ship."""
     (package / "bolis-esp32.bin").write_bytes(b"stale")
+    (package / "bolis-esp32-notices.txt").write_bytes(b"stale")
     candidate.write_manifest(tmp_path / "images", package, ("esp32s3",), "1.0.0")
-    assert sorted(path.name for path in package.glob("*.bin")) == ["bolis-esp32s3.bin"]
+    assert sorted(path.name for path in package.iterdir()) == [
+        "bolis-esp32s3-notices.txt",
+        "bolis-esp32s3.bin",
+        "manifest.json",
+    ]
 
 
 def test_a_missing_or_extra_image_is_refused(
@@ -188,9 +203,29 @@ def test_an_image_of_another_chip_is_refused(
     candidate: ModuleType, package: Path, tmp_path: Path
 ) -> None:
     """The name of the file does not decide which chip an image runs on."""
-    (tmp_path / "images" / "bolis-esp32s3.bin").write_bytes(merged_image("esp32"))
+    write_image(tmp_path / "images", "esp32")
     with pytest.raises(candidate.CandidateError, match="another chip"):
         candidate.write_manifest(tmp_path / "images", package, ("esp32s3",), "1.0.0")
+
+
+def test_an_image_without_its_notices_is_refused(
+    candidate: ModuleType, package: Path, tmp_path: Path
+) -> None:
+    """The image holds the code of other owners, so it never ships alone."""
+    images = tmp_path / "images"
+    (images / "bolis-esp32s3-notices.txt").unlink()
+    with pytest.raises(candidate.CandidateError, match="has no file"):
+        candidate.write_manifest(images, package, ("esp32s3",), "1.0.0")
+
+    write_image(images, elf=bytes(32))
+    with pytest.raises(candidate.CandidateError, match="another image"):
+        candidate.write_manifest(images, package, ("esp32s3",), "1.0.0")
+
+
+def test_both_scripts_name_the_image_in_one_form(candidate: ModuleType) -> None:
+    """One script writes the line, and the other one reads it in another job."""
+    script = (SCRIPT.parent / "notices.py").read_text(encoding="utf-8")
+    assert f'ELF_LINE: Final = "{candidate.ELF_LINE}"' in script
 
 
 def test_a_candidate_holds_every_file_and_its_hash(
@@ -201,7 +236,12 @@ def test_a_candidate_holds_every_file_and_its_hash(
     target = tmp_path / "candidate"
     candidate.collect(wheel, package, target, "1.0.0", "abc123")
 
-    names = {"bolis-1.0.0-py3-none-any.whl", "bolis-esp32s3.bin", "manifest.json"}
+    names = {
+        "bolis-1.0.0-py3-none-any.whl",
+        "bolis-esp32s3-notices.txt",
+        "bolis-esp32s3.bin",
+        "manifest.json",
+    }
     assert {path.name for path in target.iterdir()} == {*names, "SHA256SUMS"}
     lines = (target / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
     comments = [line for line in lines if line.startswith("#")]
@@ -215,7 +255,9 @@ def test_a_candidate_holds_every_file_and_its_hash(
     )
 
 
-@pytest.mark.parametrize("without", ["manifest.json", "bolis-esp32s3.bin"])
+@pytest.mark.parametrize(
+    "without", ["manifest.json", "bolis-esp32s3.bin", "bolis-esp32s3-notices.txt"]
+)
 def test_a_wheel_without_a_firmware_file_is_refused(
     candidate: ModuleType, package: Path, tmp_path: Path, without: str
 ) -> None:
