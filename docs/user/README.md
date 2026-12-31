@@ -44,7 +44,7 @@ Bolis sends nothing off your computer.
 
 ## Release status
 
-Bolis is a pre-release, and this version is 0.1.0. The first release has the version number 1.0.0. Bolis is not on PyPI yet, so `pip install bolis` does not work, and no package carries the firmware.
+Bolis is a pre-release. The source states version 1.0.0, which is the version number of the first release. Bolis is not on PyPI yet, so `pip install bolis` does not work, and no package carries the firmware.
 
 Until the release, you can build Bolis from source. [The README of the host package](../../host/README.md) states how to install the commands, and [the bench example](../../components/bolis/examples/bench/README.md) states how to build and write the firmware with ESP-IDF.
 
