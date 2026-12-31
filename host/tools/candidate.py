@@ -262,7 +262,8 @@ def write_manifest(
         notices = images / notices_name(chip)
         if not notices.is_file():
             raise CandidateError(f"{name} has no file {notices.name}.")
-        if f"{ELF_LINE}{facts.elf_sha256}\n".encode() not in notices.read_bytes():
+        lines = notices.read_text(encoding="utf-8").splitlines()
+        if f"{ELF_LINE}{facts.elf_sha256}" not in lines:
             raise CandidateError(f"{notices.name} belongs to another image.")
         shutil.copyfile(notices, firmware / notices.name)
         (firmware / name).write_bytes(image)
