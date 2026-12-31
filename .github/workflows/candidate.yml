@@ -1,0 +1,183 @@
+# Builds the files of a release candidate and publishes nothing.
+#
+# docs/adr/2027-01-01-the-candidate-of-a-release.md states what a candidate holds. The
+# release workflow calls this workflow for a tag. The Checks workflow calls it for a pull
+# request that changes the release path, so a defect shows up before a tag exists, and a
+# tag never moves.
+#
+# The last job leaves the files in the artifact "candidate" of the same workflow run.
+name: Candidate files
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  chips:
+    name: Supported chips
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      chips: ${{ steps.read.outputs.chips }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read the list of the supported chips
+        id: read
+        shell: bash
+        run: |
+          set -euo pipefail
+          chips="$(jq --compact-output . .github/supported-chips.json)"
+          printf 'supported chips: %s\n' "${chips}"
+          echo "chips=${chips}" >> "${GITHUB_OUTPUT}"
+
+  image:
+    name: Image for ${{ matrix.chip }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: chips
+    strategy:
+      matrix:
+        chip: ${{ fromJSON(needs.chips.outputs.chips) }}
+    # The digest names one build of this container, because a tag of a registry can move.
+    # The Checks workflow uses the container of the v5.5 branch instead.
+    container: espressif/idf:v5.5.7@sha256:aa17bee083eb2dddc80b9e42303da1b37c2339cec539fcb38ebf32c5c3e5cafe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the bench example as a prebuilt image
+        shell: bash
+        env:
+          BOL_CHIP: ${{ matrix.chip }}
+          BOL_PROJECT: components/bolis/examples/bench
+        run: |
+          set -euo pipefail
+          . "${IDF_PATH}/export.sh"
+          idf.py --version
+          # The defaults of the bench example apply first, and ESP-IDF adds the file of
+          # the chip. The one further option marks the image as prebuilt, so the hello
+          # reply states the firmware path.
+          prebuilt="${RUNNER_TEMP}/sdkconfig.prebuilt"
+          printf 'CONFIG_BOL_PREBUILT=y\n' > "${prebuilt}"
+          idf.py -C "${BOL_PROJECT}" \
+            -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;${prebuilt}" \
+            set-target "${BOL_CHIP}" build
+
+          # ESP-IDF drops an option that it does not know and reports no error, so the
+          # step reads the configuration that the build used.
+          for setting in \
+            "CONFIG_IDF_TARGET=\"${BOL_CHIP}\"" \
+            "CONFIG_BOL_PREBUILT=y" \
+            "# CONFIG_BT_ENABLED is not set"; do
+            if ! grep --quiet --line-regexp --fixed-strings \
+              "${setting}" "${BOL_PROJECT}/sdkconfig"; then
+              printf 'the build did not use this setting: %s\n' "${setting}"
+              exit 1
+            fi
+          done
+
+      - name: Merge the image into one file for flash address 0
+        shell: bash
+        env:
+          BOL_CHIP: ${{ matrix.chip }}
+          BOL_PROJECT: components/bolis/examples/bench
+        run: |
+          set -euo pipefail
+          . "${IDF_PATH}/export.sh"
+          mkdir -p image
+          # The file holds the bootloader, the partition table, and the application.
+          idf.py -C "${BOL_PROJECT}" merge-bin \
+            --output "${GITHUB_WORKSPACE}/image/bolis-${BOL_CHIP}.bin"
+          sha256sum "${BOL_PROJECT}/build/bolis_bench.elf" image/*.bin
+
+      - name: Hand the image to the next job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.chip }}
+          path: image/bolis-${{ matrix.chip }}.bin
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    name: Manifest, wheel, and hashes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          # The minimum that the Python coding standard and esptool 5 both set.
+          python-version: "3.10"
+
+      - name: Take the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          path: images
+          merge-multiple: true
+
+      - name: Write the manifest and read it with the host package
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The manifest step needs the reader of the host package. An editable install
+          # leaves no build directory that the wheel could take a file from.
+          python -m pip install --disable-pip-version-check -e host
+          python host/tools/candidate.py manifest images
+
+      - name: Build the wheel after the manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip wheel --disable-pip-version-check --no-deps --wheel-dir dist ./host
+
+      - name: Collect the files and list their hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python host/tools/candidate.py collect dist/bolis-*.whl candidate \
+            --commit "$(git rev-parse HEAD)"
+          cd candidate
+          sha256sum --check --strict SHA256SUMS
+
+      - name: Hand the files to the next jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate
+          path: candidate
+          if-no-files-found: error
+          retention-days: 1
+
+  wheel:
+    name: Candidate wheel on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          # The minimum that the Python coding standard and esptool 5 both set.
+          python-version: "3.10"
+
+      - name: Take the candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate
+          path: candidate
+
+      - name: Test the wheel of the candidate
+        uses: ./.github/actions/test-wheel
+        with:
+          directory: candidate

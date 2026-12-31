@@ -2,7 +2,7 @@
 
 Writes one prebuilt image to a node and proves what runs on it afterward. The
 host package carries one image per supported chip in `bolis/firmware/`, beside
-a `manifest.json` that CI writes at release time. Git tracks neither.
+a `manifest.json` that CI writes when it builds a candidate. Git tracks neither.
 
 The flasher checks the SHA-256 of an image file before it writes, which covers
 the integrity of the file, and it reads the `elf_sha256` of the `hello` reply

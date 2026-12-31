@@ -1,5 +1,8 @@
 # Checks for every pull request.
 #
+# The release workflow calls this workflow for the tag of a candidate. No path filter
+# applies there, so every check runs.
+#
 # The command of each job matches a row of the table in CLAUDE.md and the procedure in
 # skills/c-compliance-check. A job fails on a finding in a native file only. Adopted code
 # stays outside every check (docs/adr/2026-10-01-misra-c-2012-coding-baseline.md).
@@ -9,6 +12,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
   workflow_dispatch:
 
 # Every job reads the repository and writes nothing back.
@@ -58,11 +62,26 @@ jobs:
       host: ${{ steps.filter.outputs.host }}
       shell: ${{ steps.filter.outputs.shell }}
       site: ${{ steps.filter.outputs.site }}
+      candidate: ${{ steps.filter.outputs.candidate }}
+      chips: ${{ steps.chips.outputs.chips }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The filter compares two commits, so the job needs more than the tip.
           fetch-depth: 0
+
+      - name: Name the chips of the build
+        id: chips
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The candidate workflow reads the same list, so a chip enters one place. The
+          # build for the ESP32 stays beside the list and protects the source build of
+          # that chip. It does not make the ESP32 a supported chip
+          # (docs/adr/2027-01-01-the-supported-chips-of-the-first-release.md).
+          chips="$(jq --compact-output '. + ["esp32"] | unique' .github/supported-chips.json)"
+          printf 'chips: %s\n' "${chips}"
+          echo "chips=${chips}" >> "${GITHUB_OUTPUT}"
 
       - name: Name the part that each changed path belongs to
         id: filter
@@ -84,6 +103,7 @@ jobs:
               echo "host=true"
               echo "shell=true"
               echo "site=true"
+              echo "candidate=true"
             } >> "${GITHUB_OUTPUT}"
             exit 0
           fi
@@ -106,6 +126,7 @@ jobs:
               echo "host=true"
               echo "shell=true"
               echo "site=true"
+              echo "candidate=true"
             } >> "${GITHUB_OUTPUT}"
             exit 0
           fi
@@ -116,7 +137,7 @@ jobs:
             grep -qE "$1" changed.txt && echo "true" || echo "false"
           }
 
-          common='^(\.github/workflows/|mise\.toml$)'
+          common='^(\.github/(workflows|actions)/|\.github/supported-chips\.json$|mise\.toml$)'
           native="$(match "${common}|^components/|^\.clang-tidy$|^docs/Doxyfile$")"
           # The host cases read the sample report, which the Pages workflow publishes, and
           # the user pages, which they compare with the parser and the messages.
@@ -125,13 +146,20 @@ jobs:
 
           site="$(match "${common}|^docs/(sample-report|site|user)/|^host/tools/build_site\.py$")"
 
-          printf 'native=%s host=%s shell=%s site=%s\n' \
-            "${native}" "${host}" "${shell_scripts}" "${site}"
+          # The files that decide what a candidate holds. A change of the firmware or of
+          # the host modules alone does not change how a candidate is built.
+          release='^components/bolis/(idf_component\.yml$|Kconfig$|examples/bench/)'
+          release="${release}|^host/(pyproject\.toml$|tools/candidate\.py$|src/bolis/flasher\.py$)"
+          candidate="$(match "${common}|${release}")"
+
+          printf 'native=%s host=%s shell=%s site=%s candidate=%s\n' \
+            "${native}" "${host}" "${shell_scripts}" "${site}" "${candidate}"
           {
             echo "native=${native}"
             echo "host=${host}"
             echo "shell=${shell_scripts}"
             echo "site=${site}"
+            echo "candidate=${candidate}"
           } >> "${GITHUB_OUTPUT}"
 
   # The links between the files of the repository. This job reads no output of the job
@@ -177,7 +205,7 @@ jobs:
           python host/tools/build_site.py site
 
   build:
-    name: Build on ESP-IDF ${{ matrix.idf }}
+    name: Build for ${{ matrix.chip }} on ESP-IDF ${{ matrix.idf }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: changes
@@ -190,17 +218,22 @@ jobs:
         # supports. v5.5 is the newest minor release at this date, so the matrix holds one
         # entry. Add the next minor release here when Espressif publishes it.
         idf: [release-v5.5]
+        chip: ${{ fromJSON(needs.changes.outputs.chips) }}
     container: espressif/idf:${{ matrix.idf }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build the bench example and the test app
         shell: bash
+        env:
+          BOL_CHIP: ${{ matrix.chip }}
         run: |
           set -euo pipefail
           . "${IDF_PATH}/export.sh"
-          idf.py -C components/bolis/examples/bench build 2>&1 | tee build-bench.log
-          idf.py -C components/bolis/test_apps/json build 2>&1 | tee build-test.log
+          idf.py -C components/bolis/examples/bench \
+            set-target "${BOL_CHIP}" build 2>&1 | tee build-bench.log
+          idf.py -C components/bolis/test_apps/json \
+            set-target "${BOL_CHIP}" build 2>&1 | tee build-test.log
 
       - name: Treat a warning in a native file as an error
         shell: bash
@@ -696,56 +729,19 @@ jobs:
           set -euo pipefail
           python -m pip wheel --disable-pip-version-check --no-deps --wheel-dir dist ./host
 
-      - name: Compare the schema and the license in the wheel with the repository
-        shell: python
-        run: |
-          import sys
-          import zipfile
-          from pathlib import Path
+      - name: Test the wheel
+        uses: ./.github/actions/test-wheel
+        with:
+          directory: dist
 
-          sources = {
-              "bolis/schema/run-record.schema.json": Path("schema/run-record.schema.json"),
-              ".dist-info/licenses/LICENSE": Path("LICENSE"),
-          }
-          (wheel,) = Path("dist").glob("bolis-*.whl")
-          with zipfile.ZipFile(wheel) as archive:
-              for suffix, source in sources.items():
-                  names = [name for name in archive.namelist() if name.endswith(suffix)]
-                  if len(names) != 1:
-                      sys.exit(f"{wheel.name} holds {len(names)} files that end with {suffix}.")
-                  if archive.read(names[0]) != source.read_bytes():
-                      sys.exit(f"{names[0]} in {wheel.name} differs from {source}.")
-                  print(f"{names[0]} equals {source}.")
-
-      - name: Install the wheel and pytest
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The interpreter of the runner holds no other package of the checkout, and the
-          # install is not editable, so the package comes from the wheel alone.
-          python -m pip install --disable-pip-version-check dist/bolis-*.whl "pytest>=8"
-
-      - name: Check that the package comes from the wheel
-        shell: python
-        working-directory: host
-        run: |
-          import sys
-          from pathlib import Path
-
-          import bolis
-
-          package = Path(bolis.__file__).resolve()
-          checkout = Path.cwd().parent.resolve()
-          print(f"bolis resolves to {package}.")
-          if package.is_relative_to(checkout):
-              sys.exit(f"The package resolves to a path inside the checkout {checkout}.")
-
-      - name: Run the host package test cases against the installed package
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd host
-          python -m pytest
+  # The files of a release candidate, without a tag and without a draft release. The
+  # release workflow builds them itself, so this job leaves out the push of a tag, and it
+  # leaves out a push to main, whose pull request ran it.
+  candidate:
+    name: Candidate
+    needs: changes
+    if: github.event_name != 'push' && needs.changes.outputs.candidate == 'true'
+    uses: ./.github/workflows/candidate.yml
 
   shell:
     name: Shell scripts
