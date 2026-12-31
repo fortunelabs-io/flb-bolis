@@ -150,6 +150,7 @@ jobs:
           # the host modules alone does not change how a candidate is built.
           release='^components/bolis/(idf_component\.yml$|Kconfig$|examples/bench/)'
           release="${release}|^host/(pyproject\.toml$|tools/candidate\.py$|src/bolis/flasher\.py$)"
+          release="${release}|^\.gitattributes$"
           candidate="$(match "${common}|${release}")"
 
           printf 'native=%s host=%s shell=%s site=%s candidate=%s\n' \
