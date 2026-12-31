@@ -1534,9 +1534,14 @@ def test_main_lists_flash_and_run_in_help(capsys: pytest.CaptureFixture[str]) ->
 
 
 def test_main_flash_reports_that_a_checkout_carries_no_image(
-    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A checkout carries no manifest, so the command names that first."""
+    """A checkout carries no manifest, so the command names that first.
+
+    An empty directory stands for the checkout, because the case also runs against the
+    wheel of a candidate, which carries an image.
+    """
+    monkeypatch.setattr(bolis.flasher, "FIRMWARE_DIRECTORY", tmp_path)
     status = main(["flash", *PORTS])
     assert status == 1
     err = capsys.readouterr().err

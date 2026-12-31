@@ -1,0 +1,111 @@
+# Builds a release candidate from its tag and stores it in a draft release.
+#
+# The tag v<version>-rc.<n> starts this workflow, and nothing else does. The final tag
+# v<version> matches no trigger of this repository, because the release publishes the files
+# of the candidate and a new build gives other files. Section 11 of docs/design.md states
+# each step (docs/adr/2027-01-01-the-candidate-of-a-release.md).
+name: Release candidate
+
+on:
+  push:
+    tags: ["v*-rc.*"]
+
+permissions:
+  contents: read
+
+# Two builds of one tag would give two sets of files, so the second one waits, and the
+# last job refuses it.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag and versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The next step searches the history of main for the commit of the tag.
+          fetch-depth: 0
+
+      - name: Check that the commit of the tag is on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            printf 'commit %s is not on main.\n' "$(git rev-parse HEAD)"
+            exit 1
+          fi
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10"
+
+      - name: Compare the tag with the versions of the package files
+        shell: bash
+        env:
+          # A tag is a value that its author chooses, so it reaches the script through
+          # the environment and never through the script text.
+          BOL_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check -e host
+          python host/tools/candidate.py versions --tag "${BOL_TAG}"
+
+  checks:
+    name: Checks
+    needs: tag
+    uses: ./.github/workflows/checks.yml
+
+  candidate:
+    name: Candidate
+    needs: tag
+    uses: ./.github/workflows/candidate.yml
+
+  draft:
+    name: Draft release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A job that fails above leaves this one out, so a draft holds a complete candidate.
+    needs: [checks, candidate]
+    # The one write permission of this workflow. This job runs no code of the repository
+    # and installs no package.
+    permissions:
+      contents: write
+    steps:
+      - name: Take the candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate
+          path: candidate
+
+      - name: Store the files in a draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BOL_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          (cd candidate && sha256sum --check --strict SHA256SUMS)
+
+          # One tag names one set of files. A second build of the tag gives other files,
+          # so the job stops when a release of this tag exists. The list holds the drafts
+          # as well, and a failed request stops the step.
+          releases="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          if grep --quiet --line-regexp --fixed-strings "${BOL_TAG}" <<< "${releases}"; then
+            printf 'a release of %s exists. Build a new candidate with the next number.\n' \
+              "${BOL_TAG}"
+            exit 1
+          fi
+
+          # The pre-release mark has no effect on a draft. It keeps a candidate that
+          # somebody publishes by mistake from becoming the latest release.
+          gh release create "${BOL_TAG}" candidate/* \
+            --draft --prerelease --verify-tag \
+            --title "${BOL_TAG}" \
+            --notes "The files of a release candidate. SHA256SUMS lists the hash of each file and the ELF SHA-256 of each image. The bench test uses these files, and the release publishes the same files."

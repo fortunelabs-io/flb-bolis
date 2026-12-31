@@ -5,3 +5,10 @@ host/tests/data/*.json -text
 # host/tests/test_sample_report.py checks the record of the sample report against its
 # SHA-256, for the same reason.
 docs/sample-report/*.json -text
+
+# The wheel carries a copy of the schema and of the license, and CI compares each copy
+# with the file here. The wheel of a candidate comes from Linux, and CI tests it on
+# Windows too.
+LICENSE -text
+schema/run-record.schema.json -text
+host/src/bolis/schema/run-record.schema.json -text

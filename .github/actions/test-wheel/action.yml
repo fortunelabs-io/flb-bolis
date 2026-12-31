@@ -1,0 +1,72 @@
+# Installs a wheel and runs the host cases against it.
+#
+# The Checks workflow gives this action the wheel of a checkout. The candidate workflow
+# gives it the wheel of a candidate, so both wheels pass the same test. The job checks out
+# the repository and installs Python before it calls this action.
+name: Test a wheel
+description: Installs a wheel and runs the host cases against the installed package.
+
+inputs:
+  directory:
+    description: The directory that holds one wheel, relative to the repository.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Compare the schema and the license in the wheel with the repository
+      shell: python
+      env:
+        BOL_WHEEL_DIRECTORY: ${{ inputs.directory }}
+      run: |
+        import os
+        import sys
+        import zipfile
+        from pathlib import Path
+
+        sources = {
+            "bolis/schema/run-record.schema.json": Path("schema/run-record.schema.json"),
+            ".dist-info/licenses/LICENSE": Path("LICENSE"),
+        }
+        (wheel,) = Path(os.environ["BOL_WHEEL_DIRECTORY"]).glob("bolis-*.whl")
+        with zipfile.ZipFile(wheel) as archive:
+            for suffix, source in sources.items():
+                names = [name for name in archive.namelist() if name.endswith(suffix)]
+                if len(names) != 1:
+                    sys.exit(f"{wheel.name} holds {len(names)} files that end with {suffix}.")
+                if archive.read(names[0]) != source.read_bytes():
+                    sys.exit(f"{names[0]} in {wheel.name} differs from {source}.")
+                print(f"{names[0]} equals {source}.")
+
+    - name: Install the wheel and pytest
+      shell: bash
+      env:
+        BOL_WHEEL_DIRECTORY: ${{ inputs.directory }}
+      run: |
+        set -euo pipefail
+        # The interpreter of the runner holds no other package of the checkout, and the
+        # install is not editable, so the package comes from the wheel alone.
+        python -m pip install --disable-pip-version-check \
+          "${BOL_WHEEL_DIRECTORY}"/bolis-*.whl "pytest>=8"
+
+    - name: Check that the package comes from the wheel
+      shell: python
+      working-directory: host
+      run: |
+        import sys
+        from pathlib import Path
+
+        import bolis
+
+        package = Path(bolis.__file__).resolve()
+        checkout = Path.cwd().parent.resolve()
+        print(f"bolis resolves to {package}.")
+        if package.is_relative_to(checkout):
+            sys.exit(f"The package resolves to a path inside the checkout {checkout}.")
+
+    - name: Run the host package test cases against the installed package
+      shell: bash
+      run: |
+        set -euo pipefail
+        cd host
+        python -m pytest

@@ -492,7 +492,7 @@ A source build reports the firmware path `source` and matches no manifest entry,
 - `bolis flash` writes the image to both boards, and both nodes confirm the ELF SHA-256 of the manifest.
 - `bolis run` completes the default plan with exit status 0, and every cell is valid.
 
-An evidence file states the test, and the manifest of a release names only the chips that passed. The ESP32 joins the first release if it passes before the bench test of that release ends, and the release does not wait for it. The ESP32-C3 and the ESP32-C6 wait for a later release. CI builds the bench example for each supported chip on every pull request that changes the firmware. It also builds the example for the ESP32, which protects the source build of that chip ([`2027-01-01-the-supported-chips-of-the-first-release.md`](./adr/2027-01-01-the-supported-chips-of-the-first-release.md)).
+An evidence file states the test, and the manifest of a release names only the chips that passed. The ESP32 joins the first release if it passes before the bench test of that release ends, and the release does not wait for it. The ESP32-C3 and the ESP32-C6 wait for a later release. The file `.github/supported-chips.json` lists the supported chips, and both the Checks workflow and the release workflow read it. CI builds the bench example for each supported chip on every pull request that changes the firmware. It also builds the example for the ESP32, which protects the source build of that chip ([`2027-01-01-the-supported-chips-of-the-first-release.md`](./adr/2027-01-01-the-supported-chips-of-the-first-release.md)).
 
 **The candidate.** A candidate is the set of files that one tag `v<version>-rc.<n>` produces: the wheel, one image for each supported chip, `manifest.json`, and a list of hashes. The list states the SHA-256 of each file and the ELF SHA-256 of each image. The package files state the final version number without the suffix. Every candidate of one version therefore carries a wheel with the same file name, and only the SHA-256 tells two of them apart ([`2027-01-01-the-candidate-of-a-release.md`](./adr/2027-01-01-the-candidate-of-a-release.md)).
 
@@ -503,13 +503,15 @@ An evidence file states the test, and the manifest of a release names only the c
 3. Every job of the Checks workflow passes on that commit.
 4. The workflow builds one image for each supported chip on ESP-IDF v5.5.7, in the container `espressif/idf:v5.5.7`, which it names by its digest.
 5. The workflow writes the manifest, and the reader of the host package accepts it.
-6. The workflow builds the wheel, which carries the images and the manifest.
+6. The workflow builds the wheel, which carries the images and the manifest. It installs that wheel on Linux, Windows, and macOS, and every host test passes against the installed package.
 7. The workflow stores the files and the list of hashes in a draft release on GitHub. It publishes nothing, and only an account with push access can open the draft.
 8. The bench test and the trial of the documentation use the files of that draft.
 9. The final tag `v<version>` names the commit of the candidate. It starts no build.
 10. PyPI and the GitHub release carry the files of the candidate byte for byte. PyPI receives the wheel alone, because a source distribution holds no image.
 
-If one of the steps 2 to 6 fails, the workflow stores no file. If the firmware or the host package changes, a new candidate takes the next `n`, and the steps start again. A tag never moves. A second build of one commit gives another ELF SHA-256, so a build for the final tag would publish an image that no bench test used.
+If one of the steps 2 to 6 fails, the workflow stores no file. If the firmware or the host package changes, a new candidate takes the next `n`, and the steps start again. A tag never moves. A second build of one commit gives another ELF SHA-256, so a build for the final tag would publish an image that no bench test used. For the same reason, the workflow stops when a release of the tag exists.
+
+The Checks workflow takes the steps 4 to 6 on every pull request that changes how a candidate is built. It needs no tag and stores no draft release, so a defect in these steps shows up before a tag exists.
 
 **Compatibility.** CI builds the component on ESP-IDF v5.5 and on each later minor release that Espressif supports. ESP-IDF v5.5 is supported through 2028-01-21, and a new record settles whether to raise the minimum before that date ([`2026-10-01-esp-idf-v5-5-minimum.md`](./adr/2026-10-01-esp-idf-v5-5-minimum.md), [thinkbook section 11](./fortunelabs_bolis_thinkbook.md#11-compatibility-failure-handling-and-distribution)). The prebuilt images use ESP-IDF v5.5.7, which corrects a heap corruption that a malformed ESP-NOW packet causes. A source build on an earlier v5.5 release can still hold that defect ([`2027-01-01-the-candidate-of-a-release.md`](./adr/2027-01-01-the-candidate-of-a-release.md)).
 
