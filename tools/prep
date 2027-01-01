@@ -26,6 +26,13 @@ readonly BOL_IDF_MIN_MINOR=5
 readonly BOL_PY_MIN_MAJOR=3
 readonly BOL_PY_MIN_MINOR=10
 
+# The chip that the build stage builds for. Decision record
+# 2027-01-01-the-supported-chips-of-the-first-release.md names the supported chips.
+# Without a stated target, idf.py builds for the ESP32. The Checks workflow also
+# builds for the ESP32, and this script does not.
+readonly BOL_CHIP="esp32s3"
+readonly BOL_TARGET_CC="xtensa-${BOL_CHIP}-elf-gcc"
+
 readonly BOL_BENCH_DIR="components/bolis/examples/bench"
 readonly BOL_TEST_APP_DIR="components/bolis/test_apps/json"
 # Every reader test source, and the module that each one exercises. A new module
@@ -260,10 +267,10 @@ stage_preflight() {
     fi
 
     # The cross compiler, which export.sh places on PATH.
-    if command -v xtensa-esp32-elf-gcc >/dev/null 2>&1; then
-        check_ok "target compiler" "xtensa-esp32-elf-gcc"
+    if command -v "${BOL_TARGET_CC}" >/dev/null 2>&1; then
+        check_ok "target compiler" "${BOL_TARGET_CC}"
     else
-        check_fail "target compiler" "xtensa-esp32-elf-gcc is absent. Source export.sh."
+        check_fail "target compiler" "${BOL_TARGET_CC} is absent. Source export.sh."
     fi
 
     # export.sh sets ESP_ROM_ELF_DIR. Without it, the build still produces an image,
@@ -523,15 +530,20 @@ stage_lint() {
 # Builds the bench example and the reader test app. The stage reports a compiler
 # diagnostic in a file that Bolis authors, which matches the rule that the Checks
 # workflow applies to its own build.
+#
+# idf.py set-target deletes the build directory and writes a new sdkconfig, so the
+# stage calls it only when the sdkconfig of a project does not state BOL_CHIP. A
+# later build of the same tree then compiles only what changed. idf.py keeps the
+# earlier configuration as sdkconfig.old.
 stage_build() {
     if ! command -v idf.py >/dev/null 2>&1; then
         note "idf.py is absent from PATH"
         say "idf.py is absent from PATH. Source the export.sh of your ESP-IDF checkout."
         return "${BOL_SKIP}"
     fi
-    if ! command -v xtensa-esp32-elf-gcc >/dev/null 2>&1; then
+    if ! command -v "${BOL_TARGET_CC}" >/dev/null 2>&1; then
         note "the target compiler is absent"
-        say "xtensa-esp32-elf-gcc is absent. Source export.sh, then run this stage again."
+        say "${BOL_TARGET_CC} is absent. Source export.sh, then run this stage again."
         return "${BOL_SKIP}"
     fi
 
@@ -540,11 +552,15 @@ stage_build() {
     local compiler_log="${BOL_OUT}/build-compiler.log"
     : > "${compiler_log}"
 
-    local project
+    local project actions
     for project in "${BOL_BENCH_DIR}" "${BOL_TEST_APP_DIR}"; do
         say "project ${project}"
-        step "idf.py -C ${project} build"
-        if ! idf.py -C "${BOL_ROOT}/${project}" build 2>&1 | tee -a "${compiler_log}"; then
+        actions=(build)
+        if ! grep -qsx "CONFIG_IDF_TARGET=\"${BOL_CHIP}\"" "${BOL_ROOT}/${project}/sdkconfig"; then
+            actions=(set-target "${BOL_CHIP}" build)
+        fi
+        step "idf.py -C ${project} ${actions[*]}"
+        if ! idf.py -C "${BOL_ROOT}/${project}" "${actions[@]}" 2>&1 | tee -a "${compiler_log}"; then
             note "idf.py failed on ${project}"
             return "${BOL_FAIL}"
         fi
@@ -563,7 +579,7 @@ stage_build() {
     fi
 
     say "no compiler diagnostic in a file that Bolis authors"
-    note "both projects built"
+    note "both projects built for ${BOL_CHIP}"
     return "${BOL_PASS}"
 }
 
@@ -625,7 +641,7 @@ stage_test_c() {
     # The compile carries no -Wall, because unity.c of ESP-IDF is adopted code and its
     # warnings would fill this log. The build stage covers the diagnostics of the files
     # that Bolis authors, with the compiler that a node runs.
-    step "${host_cc##*/} -std=gnu17 -DUNITY_INCLUDE_CONFIG_H -o prep-out/reader-tests <4 sources>"
+    step "${host_cc##*/} -std=gnu17 -DUNITY_INCLUDE_CONFIG_H -o prep-out/reader-tests <${#sources[@]} sources>"
     if ! "${host_cc}" -std=gnu17 -DUNITY_INCLUDE_CONFIG_H \
         "${includes[@]}" -o "${binary}" "${sources[@]}" -lm; then
         BOL_TEST_C_NOTE="the host compile failed"
@@ -766,9 +782,12 @@ stage_test() {
 
 # Reports the size of each image and the duration of each stage of this run.
 #
-# The stage measures no frame loss. The firmware carries no sweep yet, and no node
-# is attached, so a loss figure would be invented. Every number here carries its
-# origin label (decision record 2026-10-01-number-origin-labels.md).
+# The stage measures no frame loss, because it reads build output and opens no
+# serial port. "bolis run" measures the loss. Every number here carries its origin
+# label (decision record 2026-10-01-number-origin-labels.md).
+#
+# The stage also runs without the build stage, so it states the chip that the build
+# directory was built for rather than BOL_CHIP.
 stage_measure() {
     local build_dir="${BOL_ROOT}/${BOL_BENCH_DIR}/build"
     if [ ! -d "${build_dir}" ]; then
@@ -777,6 +796,16 @@ stage_measure() {
         say "Run: ${BOL_SELF} build"
         return "${BOL_SKIP}"
     fi
+
+    local chip
+    chip="$(sed -n 's/^[[:space:]]*"target": *"\([^"]*\)".*/\1/p' \
+        "${build_dir}/project_description.json" 2>/dev/null | head -1 || true)"
+    chip="${chip:-<unavailable>}"
+    say "Chip of the bench build: ${chip}"
+    if [ "${chip}" != "${BOL_CHIP}" ]; then
+        say "The build stage builds for ${BOL_CHIP}. Run: ${BOL_SELF} build"
+    fi
+    printf '\n'
 
     say "Image size, in bytes on disk."
     printf '\n'
@@ -842,9 +871,9 @@ stage_measure() {
     fi
 
     printf '\n'
-    say "The stage reports no frame loss. The firmware carries no sweep, and no node"
-    say "is attached, so this run measures the build and nothing about the link."
-    note "${found} image(s) measured"
+    say "The stage reports no frame loss, because it opens no serial port."
+    say "To measure the loss of a link, use bolis run with two boards."
+    note "${found} image(s) measured, bench build for ${chip}"
     return "${BOL_PASS}"
 }
 

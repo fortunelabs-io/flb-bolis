@@ -81,10 +81,10 @@ The stages run no `astyle_py`, MISRA, CERT, or Doxygen check. Those checks belon
 `.github/workflows/checks.yml` for a pull request, and to the local compliance procedure
 for a C change.
 
-The `measure` stage reports the size of each image and the duration of each stage. It
-measures no frame loss. The firmware carries no sweep yet, so a loss figure would carry no
-measurement behind it. Every number that a stage prints carries its origin label (decision
-record `docs/adr/2026-10-01-number-origin-labels.md`).
+The `measure` stage reports the chip of the build, the size of each image, and the duration
+of each stage. It measures no frame loss, because it opens no serial port. To measure the
+loss of a link, use `bolis run` with two boards. Every number that a stage prints carries
+its origin label (decision record `docs/adr/2026-10-01-number-origin-labels.md`).
 
 ### Before the first run
 
@@ -112,7 +112,7 @@ configuration from `host/pyproject.toml`:
 ```
 ruff check .
 ruff format --check .
-.venv/bin/mypy --strict src/bolis
+.venv/bin/mypy --strict src/bolis tools
 ```
 
 The shell part runs ShellCheck over every script that the stage names.
@@ -129,6 +129,18 @@ takes minutes, so a lint failure stops the run before the ESP-IDF build starts.
 The stage changes no file. The layout command runs with `--check`, which reports a
 difference and writes nothing. Run `mise run fix-python` to apply the ruff fixes and
 the ruff layout, then read the diff.
+
+### The build stage
+
+The `build` stage builds the bench example and the reader test app for the ESP32-S3, the
+chip that the first release supports (decision record
+`docs/adr/2027-01-01-the-supported-chips-of-the-first-release.md`). The Checks workflow
+also builds for the ESP32, and this stage does not.
+
+If the `sdkconfig` of a project states another chip or is absent, the stage runs
+`idf.py set-target esp32s3` first. That command deletes the build directory of the project
+and writes a new `sdkconfig`. ESP-IDF keeps the earlier file as `sdkconfig.old`. Otherwise
+the stage compiles only what changed.
 
 ### The test stage
 
