@@ -12,7 +12,7 @@ python3 -m venv .venv
 pip install bolis
 ```
 
-These commands do not work before the first release, because Bolis is not on PyPI yet. Until then, use [Installation from source](#installation-from-source).
+[Release status](https://github.com/fortunelabs-io/flb-bolis/blob/main/docs/user/README.md#release-status) states whether Bolis is on PyPI. To use Bolis without PyPI, follow [Installation from source](#installation-from-source).
 
 ## Use
 
