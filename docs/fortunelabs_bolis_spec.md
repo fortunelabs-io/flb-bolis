@@ -55,7 +55,7 @@ The name does not contain "esp". Espressif owns ESP and ESP-NOW. The description
 
 **Fallback.** Chalkous (χαλκοῦς), the bronze coin worth one eighth of an obol. A search found no software product with this exact name, and the PyPI name is free. Search results for it mix with "chalkos" and with products named Chalk. The name describes the position of the product under Obol, not its function.
 
-**Clearance status.** A search on 2026-10-01 covered the web, GitHub, and PyPI. It found no software product named Bolis. The results show only surnames and small unrelated repositories. The PyPI name `bolis` is free. In Mexican Spanish, "bolis" names an ice pop. That use is outside classes 9 and 42, and it appears in general search results. The search is shallow and `[borrowed]`. On 2026-12-28, the Indonesian trademark database, the WIPO Global Brand Database, and the Hong Kong IP Department database were searched for Bolis in classes 9 and 42. The clearance is not complete. No package is published under the name before it is complete.
+**Clearance status.** A search on 2026-10-01 covered the web, GitHub, and PyPI. It found no software product named Bolis. The results show only surnames and small unrelated repositories. The PyPI name `bolis` is free. In Mexican Spanish, "bolis" names an ice pop. That use is outside classes 9 and 42, and it appears in general search results. The search is shallow and `[borrowed]`. On 2026-12-28, the Indonesian trademark database, the WIPO Global Brand Database, and the Hong Kong IP Department database were searched for Bolis in classes 9 and 42. On 2027-01-01, Fortune Labs decided that Bolis keeps its name for the first release. No further check of the name precedes the first package.
 
 **Registration.** The repository exists as `fortunelabs-io/flb-bolis`. The `flb-` prefix marks a Fortune Labs repository, and the repository description states the function. The package names stay `bolis`, because PyPI and PlatformIO take the name from the package manifest, and the ESP Component Registry takes it from the upload command. GitHub redirects the old repository URL only while no repository in the organization takes the old name, so the name `bolis` stays unused there. The ESP Component Registry, PlatformIO, and PyPI names are taken with the first published package, because each of them requires a package. The ESP Component Registry uses the GitHub account name as the default namespace. If the registry does not grant `fortunelabs-io` through the GitHub login, the namespace is requested from Espressif through its Namespace Request Form. The trademark is filed after the first independent install, unless a clearance search shows a filing risk earlier. The Fortune Labs mark comes first in the sequence. The owner of the Bolis mark follows the decision on the split between Fortunelabs HK and PT Indonesia (section 10).
 
@@ -231,7 +231,7 @@ The support limit is 2 hours per week `[proposal]` for issues and questions. Ite
 1. A third party installs the host package, flashes two boards, and runs a sweep from the documentation alone, without asking a question.
 2. One command writes the report without manual edits.
 3. The repository holds a license, a README, one real report with its run record, and a release with one firmware image and its hash per supported chip.
-4. The host package is on PyPI under the cleared name.
+4. The host package is on PyPI under the name Bolis.
 5. The distribution log exists, and the changelog records the seven values that sections 5, 8.4, 9, and 11 state.
 
 ---
@@ -242,7 +242,7 @@ The support limit is 2 hours per week `[proposal]` for issues and questions. Ite
 2. Whether a sample peer firmware is included for users with one ESP32.
 3. Whether a field version follows v0, or waits for demand from three users.
 4. The ADR for the split between the base at HK and the v0 layer at PT.
-5. The trademark database checks for Bolis in section 2.
+5. Settled on 2027-01-01: section 2 states the searches of the trademark databases and the decision on the name. The item keeps its number, because other files cite the items by number.
 6. The claim that no ready tool covers the same job. A search on 2026-12-25 covered the ESP Component Registry, the PlatformIO registry, PyPI, and GitHub. No tool found sweeps channel, payload size, and transmit power in one start and writes one report, and no tool found labels the origin of each number. Ten tools found sweep at least one variable automatically, so Bolis is not the only automatic sweep for ESP-NOW. The claim stays `[borrowed]`. Section 5 of the thinkbook states the terms, the depth, and the tools.
 7. The bench spike checks five facts before the code grows:
     - whether `esp_now_set_peer_rate_config` applies to the broadcast peer (decision 2),
