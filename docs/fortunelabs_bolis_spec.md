@@ -231,7 +231,7 @@ The support limit is 2 hours per week `[proposal]` for issues and questions. Ite
 1. A third party installs the host package, flashes two boards, and runs a sweep from the documentation alone, without asking a question.
 2. One command writes the report without manual edits.
 3. The repository holds a license, a README, one real report with its run record, and a release with one firmware image and its hash per supported chip.
-4. The host package is on PyPI under the cleared name.
+4. The host package is on PyPI under the name Bolis.
 5. The distribution log exists, and the changelog records the seven values that sections 5, 8.4, 9, and 11 state.
 
 ---
